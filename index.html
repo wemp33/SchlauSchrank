@@ -1,0 +1,2712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>SchlauSchrank</title>
+<meta name="description" content="Your wardrobe, read by an AI stylist — photograph or describe what you own, and get outfits that match the weather and what people are actually wearing.">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="SchlauSchrank">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="./icons/favicon-64.png" sizes="64x64" type="image/png">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<style>
+/* ==========================================================================
+   SchlauSchrank — design tokens
+   White ground, everything else black or grey. Chrome in the iOS system face;
+   titles in a book serif, so the app reads like a wardrobe journal rather than
+   a form. No colour anywhere: the clothes supply it.
+   ========================================================================== */
+:root{
+  --paper:#FFFFFF;          /* app ground */
+  --sunk:#F5F5F5;           /* wells, inputs, pressed states */
+  --sunk-2:#EDEDED;
+  --card:#FFFFFF;           /* raised surfaces */
+  --edge:#E3E3E3;           /* hairlines */
+  --edge-soft:#F0F0F0;
+
+  --ink:#0A0A0A;            /* text — near-black */
+  --ink-2:#5B5B5B;          /* secondary */
+  --ink-3:#8E8E8E;          /* tertiary, placeholders */
+  --ink-4:#BDBDBD;          /* disabled, hairline glyphs */
+
+  --r-xl:24px; --r-lg:18px; --r-md:13px; --r-sm:9px;
+  --ease:cubic-bezier(.32,.72,0,1);
+  --ease-out:cubic-bezier(.22,1,.36,1);
+
+  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+
+  --sat:env(safe-area-inset-top,0px);
+  --sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px);
+  --sar:env(safe-area-inset-right,0px);
+  --bar-h:52px;
+  --tab-h:52px;
+  --gut:18px;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--ui);
+  font-size:16px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-touch-callout:none;
+  user-select:none;
+  text-rendering:optimizeLegibility;
+}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+input,textarea{-webkit-user-select:text;user-select:text}
+svg.i{display:block;flex:none}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
+}
+.hidden{display:none !important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- views & tabs ---------- */
+#app{position:fixed;inset:0;overflow:hidden}
+.view{position:absolute;inset:0;display:none;flex-direction:column;background:var(--paper)}
+.view.on{display:flex}
+
+.bar{
+  position:relative;z-index:5;flex:none;
+  padding-top:var(--sat);
+  height:calc(var(--bar-h) + var(--sat));
+  display:flex;align-items:center;gap:2px;
+  padding-left:max(10px,var(--sal));padding-right:max(10px,var(--sar));
+  background:color-mix(in srgb,var(--paper) 78%,transparent);
+  -webkit-backdrop-filter:saturate(180%) blur(18px);
+  backdrop-filter:saturate(180%) blur(18px);
+}
+.bar::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:1px;
+  background:var(--edge);opacity:0;transition:opacity .25s ease;
+}
+.bar.scrolled::after{opacity:1}
+.bar-title{
+  flex:1;min-width:0;text-align:center;
+  font-size:16px;font-weight:600;letter-spacing:-.01em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  opacity:0;transform:translateY(6px);
+  transition:opacity .22s ease,transform .22s ease;padding:0 4px;
+}
+.bar.scrolled .bar-title{opacity:1;transform:none}
+.bar-side{display:flex;align-items:center;gap:2px;flex:none;min-width:44px}
+.bar-side.right{justify-content:flex-end}
+.bar-btn{
+  width:44px;height:44px;border-radius:12px;
+  display:grid;place-items:center;color:var(--ink);
+  transition:background .18s ease,transform .12s var(--ease-out);
+}
+.bar-btn:active{background:var(--sunk);transform:scale(.9)}
+.bar-btn[disabled]{color:var(--ink-4);pointer-events:none}
+
+.scroll{
+  flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
+}
+.pad{
+  padding:2px max(var(--gut),var(--sal)) calc(var(--tab-h) + 48px + var(--sab)) max(var(--gut),var(--sar));
+  max-width:760px;margin:0 auto;
+}
+.big-title{
+  font-family:var(--serif);
+  font-size:34px;line-height:1.12;font-weight:600;letter-spacing:-.015em;
+  margin:8px 0 2px;text-wrap:balance;
+}
+.sub{color:var(--ink-3);font-size:13.5px;margin:0 0 20px;letter-spacing:.01em}
+h2.sec{
+  font-size:12.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--ink-3);margin:30px 0 10px;
+}
+h2.sec:first-child{margin-top:8px}
+
+.tabbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:40;
+  height:calc(var(--tab-h) + var(--sab));
+  padding-bottom:var(--sab);
+  display:flex;align-items:stretch;
+  background:color-mix(in srgb,var(--paper) 82%,transparent);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  backdrop-filter:saturate(180%) blur(20px);
+  border-top:1px solid var(--edge);
+}
+.tab{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  color:var(--ink-4);font-size:10px;font-weight:600;letter-spacing:.01em;
+  transition:color .18s ease;
+}
+.tab.on{color:var(--ink)}
+.tab:active svg{transform:scale(.88)}
+.tab svg{transition:transform .12s var(--ease-out)}
+
+/* ---------- buttons ---------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:48px;padding:0 18px;border-radius:var(--r-md);
+  font-size:16px;font-weight:600;letter-spacing:-.01em;
+  background:var(--ink);color:var(--paper);
+  transition:transform .12s var(--ease-out),opacity .18s ease;
+}
+.btn:active{transform:scale(.97);opacity:.88}
+.btn[disabled]{background:var(--sunk-2);color:var(--ink-4);pointer-events:none}
+.btn.ghost{background:var(--sunk);color:var(--ink)}
+.btn.ghost:active{background:var(--sunk-2)}
+.btn.line{background:none;color:var(--ink);border:1px solid var(--edge)}
+.btn.line:active{background:var(--sunk)}
+.btn.wide{width:100%}
+.btn.sm{min-height:38px;font-size:14.5px;padding:0 14px;border-radius:11px}
+.btn.danger{color:#111;background:var(--sunk)}
+.btn-row{display:flex;gap:10px;margin-top:14px}
+.btn-row .btn{flex:1}
+
+/* ---------- weather ---------- */
+.wx{
+  border:1px solid var(--edge);border-radius:var(--r-lg);
+  padding:16px 16px 14px;margin:4px 0 6px;background:var(--card);
+}
+.wx-top{display:flex;align-items:flex-start;gap:14px}
+.wx-glyph{width:46px;height:46px;flex:none;color:var(--ink)}
+.wx-now{flex:1;min-width:0}
+.wx-temp{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.wx-desc{font-size:14px;color:var(--ink-2);margin-top:2px}
+.wx-place{font-size:12.5px;color:var(--ink-3);margin-top:4px;display:flex;align-items:center;gap:4px}
+.wx-meta{
+  display:flex;gap:0;margin-top:14px;padding-top:12px;border-top:1px solid var(--edge-soft);
+}
+.wx-meta div{flex:1;min-width:0}
+.wx-meta dt{font-size:11px;color:var(--ink-3);letter-spacing:.04em;text-transform:uppercase;margin:0}
+.wx-meta dd{margin:2px 0 0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.wx.empty{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+
+/* ---------- item grid ---------- */
+.filters{
+  display:flex;gap:7px;overflow-x:auto;margin:0 calc(-1 * var(--gut)) 14px;
+  padding:2px var(--gut) 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+.filters::-webkit-scrollbar{display:none}
+.chip{
+  flex:none;height:38px;padding:0 15px;border-radius:19px;
+  border:1px solid var(--edge);background:var(--paper);
+  font-size:13.5px;font-weight:600;color:var(--ink-2);
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .12s var(--ease-out);
+}
+.chip:active{transform:scale(.95)}
+.chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.chip .n{font-variant-numeric:tabular-nums;opacity:.6;font-weight:500}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px}
+.cell{
+  position:relative;display:flex;flex-direction:column;gap:7px;text-align:left;
+  transition:transform .12s var(--ease-out);
+}
+.cell:active{transform:scale(.96)}
+.cell .ph{
+  position:relative;aspect-ratio:3/4;border-radius:var(--r-md);overflow:hidden;
+  background:var(--sunk);border:1px solid var(--edge-soft);
+  display:grid;place-items:center;color:var(--ink-4);
+}
+.cell .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.cell .nm{font-size:13px;font-weight:600;line-height:1.25;letter-spacing:-.005em;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cell .mt{font-size:11.5px;color:var(--ink-3);margin-top:-4px}
+.cell .fav{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:11px;
+  background:color-mix(in srgb,var(--paper) 85%,transparent);display:grid;place-items:center;color:var(--ink)}
+.cell.dim .ph{opacity:.45}
+
+/* ---------- outfit cards ---------- */
+.fit{
+  border:1px solid var(--edge);border-radius:var(--r-lg);background:var(--card);
+  padding:14px 14px 12px;margin-bottom:12px;text-align:left;width:100%;display:block;
+  transition:transform .12s var(--ease-out);
+}
+.fit:active{transform:scale(.985)}
+.fit-h{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.fit-t{font-family:var(--serif);font-size:20px;font-weight:600;letter-spacing:-.012em;line-height:1.2;flex:1;min-width:0}
+.fit-badge{
+  flex:none;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--ink-3);border:1px solid var(--edge);border-radius:6px;padding:2px 6px;
+}
+.fit-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.fit-strip::-webkit-scrollbar{display:none}
+.fit-strip .t{
+  flex:none;width:64px;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:var(--sunk);
+  border:1px solid var(--edge-soft);display:grid;place-items:center;color:var(--ink-4);
+}
+.fit-strip .t img{width:100%;height:100%;object-fit:cover;display:block}
+.fit-why{font-size:14px;color:var(--ink-2);line-height:1.5;margin-top:11px}
+.fit-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+.tag{font-size:11.5px;font-weight:600;color:var(--ink-2);background:var(--sunk);
+  border-radius:6px;padding:3px 8px;letter-spacing:.01em}
+
+/* ---------- empty states ---------- */
+.empty{
+  text-align:center;padding:52px 20px;color:var(--ink-3);
+}
+.empty svg{margin:0 auto 14px;color:var(--ink-4)}
+.empty h3{font-family:var(--serif);font-size:21px;font-weight:600;color:var(--ink);margin:0 0 6px;letter-spacing:-.01em}
+.empty p{font-size:14.5px;margin:0 auto;max-width:34ch;line-height:1.5}
+.empty .btn{margin-top:20px}
+
+/* ---------- sheets ---------- */
+.scrim{
+  position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.34);
+  opacity:0;pointer-events:none;transition:opacity .3s var(--ease);
+  -webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);
+}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{
+  position:fixed;left:0;right:0;bottom:0;z-index:51;
+  max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;
+  background:var(--paper);
+  border-radius:var(--r-xl) var(--r-xl) 0 0;
+  box-shadow:0 -1px 0 var(--edge), 0 -22px 60px rgba(0,0,0,.16);
+  transform:translate3d(0,100%,0);
+  transition:transform .38s var(--ease);
+  padding-bottom:var(--sab);
+  max-width:760px;margin:0 auto;
+}
+.sheet.on{transform:none}
+.grab{flex:none;height:22px;display:grid;place-items:center;padding-top:8px;cursor:grab}
+.grab::before{content:"";width:36px;height:5px;border-radius:3px;background:var(--edge)}
+.sheet-h{
+  flex:none;display:flex;align-items:center;gap:8px;
+  padding:4px max(var(--gut),var(--sal)) 10px max(var(--gut),var(--sar));
+}
+.sheet-h h2{flex:1;min-width:0;font-family:var(--serif);font-size:22px;font-weight:600;
+  letter-spacing:-.014em;margin:0;line-height:1.2}
+.x{width:34px;height:34px;border-radius:17px;background:var(--sunk);display:grid;place-items:center;
+  color:var(--ink-2);flex:none;transition:transform .12s var(--ease-out)}
+.x:active{transform:scale(.9)}
+.sheet-b{
+  flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:0 max(var(--gut),var(--sal)) calc(20px + var(--sab)) max(var(--gut),var(--sar));
+}
+
+/* ---------- add-methods ---------- */
+.methods{display:flex;flex-direction:column;gap:10px;margin-top:2px}
+.method{
+  display:flex;align-items:center;gap:14px;text-align:left;width:100%;
+  padding:15px 16px;border:1px solid var(--edge);border-radius:var(--r-lg);background:var(--card);
+  transition:transform .12s var(--ease-out),background .16s ease;
+}
+.method:active{transform:scale(.98);background:var(--sunk)}
+.method .ic{width:42px;height:42px;border-radius:12px;background:var(--sunk);display:grid;place-items:center;flex:none}
+.method h3{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.method p{margin:2px 0 0;font-size:13.5px;color:var(--ink-3);line-height:1.4}
+
+/* ---------- forms ---------- */
+.field{margin-top:16px}
+.field label{display:block;font-size:12.5px;font-weight:600;letter-spacing:.05em;
+  text-transform:uppercase;color:var(--ink-3);margin-bottom:7px}
+.field input[type=text],.field input[type=password],.field textarea,.field select{
+  width:100%;background:var(--sunk);border:1px solid transparent;border-radius:var(--r-md);
+  padding:13px 14px;font-size:16px;line-height:1.4;color:var(--ink);
+  transition:border-color .18s ease,background .18s ease;-webkit-appearance:none;appearance:none;
+}
+.field input:focus,.field textarea:focus,.field select:focus{background:var(--paper);border-color:var(--ink)}
+.field textarea{resize:none;min-height:104px}
+.field input::placeholder,.field textarea::placeholder{color:var(--ink-3)}
+.field .hint{font-size:12.5px;color:var(--ink-3);margin-top:7px;line-height:1.45}
+.field .hint a{color:var(--ink);text-underline-offset:2px}
+.seg{display:flex;background:var(--sunk);border-radius:11px;padding:3px;gap:3px}
+.seg button{
+  flex:1;height:34px;border-radius:8px;font-size:13.5px;font-weight:600;color:var(--ink-2);
+  transition:background .18s ease,color .18s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.seg button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.09)}
+.rowline{
+  display:flex;align-items:center;gap:12px;min-height:52px;
+  padding:10px 0;border-bottom:1px solid var(--edge-soft);
+}
+.rowline:last-child{border-bottom:0}
+.rowline .lb{flex:1;min-width:0}
+.rowline .lb b{display:block;font-size:15.5px;font-weight:500;letter-spacing:-.005em}
+.rowline .lb span{display:block;font-size:12.5px;color:var(--ink-3);margin-top:1px;line-height:1.35}
+.rowline .val{font-size:15px;color:var(--ink-3);flex:none;font-variant-numeric:tabular-nums}
+.sw{
+  position:relative;width:50px;height:30px;border-radius:15px;background:var(--sunk-2);flex:none;
+  transition:background .24s var(--ease);
+}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:12px;
+  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .24s var(--ease)}
+.sw.on{background:var(--ink)}
+.sw.on::after{transform:translateX(20px)}
+
+/* ---------- item detail ---------- */
+.hero{
+  width:100%;aspect-ratio:1/1;border-radius:var(--r-lg);overflow:hidden;background:var(--sunk);
+  display:grid;place-items:center;color:var(--ink-4);margin-bottom:4px;border:1px solid var(--edge-soft);
+}
+.hero img{width:100%;height:100%;object-fit:cover;display:block}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.meter{display:flex;gap:3px;align-items:center}
+.meter i{width:14px;height:5px;border-radius:3px;background:var(--sunk-2);display:block}
+.meter i.on{background:var(--ink)}
+
+/* ---------- live capture ---------- */
+.mic{
+  width:96px;height:96px;border-radius:48px;background:var(--ink);color:var(--paper);
+  display:grid;place-items:center;margin:22px auto 0;position:relative;
+  transition:transform .14s var(--ease-out);
+}
+.mic:active{transform:scale(.94)}
+.mic.rec::before{
+  content:"";position:absolute;inset:-10px;border-radius:58px;border:2px solid var(--ink);
+  opacity:.25;animation:pulse 1.6s var(--ease-out) infinite;
+}
+@keyframes pulse{0%{transform:scale(.92);opacity:.3}100%{transform:scale(1.12);opacity:0}}
+.transcript{
+  margin-top:20px;min-height:96px;padding:15px;border-radius:var(--r-md);background:var(--sunk);
+  font-size:16px;line-height:1.5;color:var(--ink);white-space:pre-wrap;word-break:break-word;
+}
+.transcript:empty::before{content:attr(data-ph);color:var(--ink-3)}
+.transcript .interim{color:var(--ink-3)}
+
+/* ---------- busy / toast ---------- */
+.busy{display:flex;align-items:center;gap:11px;padding:16px 0;color:var(--ink-2);font-size:14.5px}
+.spin{
+  width:18px;height:18px;border-radius:9px;flex:none;
+  border:2px solid var(--sunk-2);border-top-color:var(--ink);animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bars{display:flex;gap:3px;align-items:flex-end;height:16px;flex:none}
+.bars i{width:3px;background:var(--ink-3);border-radius:2px;animation:bar 1s var(--ease) infinite}
+.bars i:nth-child(1){animation-delay:0s}.bars i:nth-child(2){animation-delay:.15s}
+.bars i:nth-child(3){animation-delay:.3s}.bars i:nth-child(4){animation-delay:.45s}
+@keyframes bar{0%,100%{height:5px}50%{height:16px}}
+
+#toast{
+  position:fixed;left:50%;bottom:calc(var(--tab-h) + var(--sab) + 18px);z-index:80;
+  transform:translate(-50%,14px);opacity:0;pointer-events:none;
+  background:var(--ink);color:var(--paper);font-size:14px;font-weight:500;
+  padding:11px 16px;border-radius:12px;max-width:min(88vw,420px);text-align:center;line-height:1.4;
+  transition:opacity .26s ease,transform .26s var(--ease-out);
+  box-shadow:0 8px 30px rgba(0,0,0,.25);
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+.note{
+  border:1px solid var(--edge);border-radius:var(--r-md);padding:13px 14px;
+  font-size:13.5px;line-height:1.5;color:var(--ink-2);background:var(--sunk);margin-top:14px;
+}
+.note b{color:var(--ink);font-weight:600}
+
+/* ---------- picker list ---------- */
+.picklist{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.pick{
+  display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:13px 14px;
+  border:1px solid var(--edge);border-radius:var(--r-md);background:var(--card);
+  transition:transform .12s var(--ease-out),background .16s ease;
+}
+.pick:active{transform:scale(.98);background:var(--sunk)}
+.pick .lb{flex:1;min-width:0}
+.pick .lb b{display:block;font-size:15.5px;font-weight:600;letter-spacing:-.005em}
+.pick .lb span{display:block;font-size:12.5px;color:var(--ink-3);margin-top:1px}
+.pick .tick{color:var(--ink);opacity:0;flex:none}
+.pick.on .tick{opacity:1}
+
+/* ---------- logo ---------- */
+.brand{display:flex;align-items:center;gap:10px;margin:6px 0 0}
+.brand svg{width:34px;height:34px;flex:none}
+.brand b{font-family:var(--serif);font-size:21px;font-weight:600;letter-spacing:-.015em}
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="s-logo" viewBox="0 0 100 100"><g transform="translate(50 0) scale(1.3 1) translate(-50 0)"><path d="M69 32 A19 19 0 1 0 50 51 A19 19 0 1 1 31 70" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round"/></g></symbol>
+<symbol id="i-today" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-hanger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10V9a2.5 2.5 0 1 1 2.5-2.5"/><path d="M12 10 3.6 15.6A1.5 1.5 0 0 0 4.4 18.4h15.2a1.5 1.5 0 0 0 .8-2.8L12 10Z"/></symbol>
+<symbol id="i-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M18.5 15.5 19.3 18l2.5.8-2.5.8-.8 2.5-.8-2.5L15.2 19l2.5-.8.8-2.7Z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.7a1 1 0 0 0 .83-.45l.94-1.4A1 1 0 0 1 9.8 3.7h4.4a1 1 0 0 1 .83.45l.94 1.4A1 1 0 0 0 16.8 6h1.7A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-9Z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5M8.5 21.5h7"/></symbol>
+<symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h10"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16M9.5 6.5V4.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3v1.7M6.5 6.5l.8 12.2A1.6 1.6 0 0 0 8.9 20.2h6.2a1.6 1.6 0 0 0 1.6-1.5l.8-12.2M10 10.5v5.5M14 10.5v5.5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.6 2.6 5.3 5.8.85-4.2 4.1 1 5.8-5.2-2.75L6.8 19.65l1-5.8-4.2-4.1 5.8-.85L12 3.6Z"/></symbol>
+<symbol id="i-star-f" viewBox="0 0 24 24" fill="currentColor"><path d="m12 3.6 2.6 5.3 5.8.85-4.2 4.1 1 5.8-5.2-2.75L6.8 19.65l1-5.8-4.2-4.1 5.8-.85L12 3.6Z"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-2.7-6.2"/><path d="M20.7 4v4.6h-4.6"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="i-worn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.4"/><path d="M12 1.6v2.6M12 19.8v2.6M4.2 4.2l1.9 1.9M17.9 17.9l1.9 1.9M1.6 12h2.6M19.8 12h2.6M4.2 19.8l1.9-1.9M17.9 6.1l1.9-1.9"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 9.8a4.35 4.35 0 0 1-.6 8.7H7Z"/></symbol>
+<symbol id="i-partly" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.1"/><path d="M8 2.2v1.6M8 12.2v.4M2.2 8h1.6M12.2 8h1.6M4 4l1.1 1.1M11 11l.6.6M4 12l1.1-1.1"/><path d="M10.5 20.5a3.7 3.7 0 0 1-.3-7.4A5 5 0 0 1 19.7 14a3.6 3.6 0 0 1-.5 6.5h-8.7Z"/></symbol>
+<symbol id="i-rain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15.5a4.3 4.3 0 0 1-.4-8.6A5.8 5.8 0 0 1 17.7 7.2a4.15 4.15 0 0 1-.6 8.3H7Z"/><path d="M8.5 18.5 7.6 21M12.5 18.5l-.9 2.5M16.5 18.5l-.9 2.5"/></symbol>
+<symbol id="i-snow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14.5a4.3 4.3 0 0 1-.4-8.6A5.8 5.8 0 0 1 17.7 6.2a4.15 4.15 0 0 1-.6 8.3H7Z"/><path d="M8 18.2h.01M12 20h.01M16 18.2h.01M10 21h.01M14 21h.01"/></symbol>
+<symbol id="i-storm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14.5a4.3 4.3 0 0 1-.4-8.6A5.8 5.8 0 0 1 17.7 6.2a4.15 4.15 0 0 1-.6 8.3H7Z"/><path d="M13 15.5 10 20h3l-1.4 3.2"/></symbol>
+<symbol id="i-fog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12.5a4.3 4.3 0 0 1-.4-8.6A5.8 5.8 0 0 1 17.7 4.2a4.15 4.15 0 0 1-.6 8.3H7Z"/><path d="M4 16h16M6 19.5h12"/></symbol>
+<symbol id="i-wind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5h9.5a2.75 2.75 0 1 0-2.75-2.75M3 15.5h13a2.75 2.75 0 1 1-2.75 2.75M3 12h6"/></symbol>
+<symbol id="i-drop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2s5.8 6.3 5.8 10.1a5.8 5.8 0 1 1-11.6 0C6.2 9.5 12 3.2 12 3.2Z"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="4.2"/><path d="m11 12.5 8-8M16.5 7l2.2 2.2M19 4.5l2 2"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v12M7.5 11 12 15.5 16.5 11M4 20.5h16"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5v-12M7.5 8 12 3.5 16.5 8M4 20.5h16"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.6"/><path d="m16 16 4.5 4.5"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m14.5 6 3 3"/></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4.5" rx="1.4"/><path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5M10 12.5h4"/></symbol>
+<symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17.5 9 11l4 4 8-8.5"/><path d="M15.5 6.5H21V12"/></symbol>
+</defs></svg>
+
+<div id="app">
+
+  <!-- ======================= TODAY ======================= -->
+  <section class="view on" id="v-today">
+    <header class="bar" data-scroll="today">
+      <div class="bar-side"></div>
+      <div class="bar-title" data-t="tab.today"></div>
+      <div class="bar-side right">
+        <button class="bar-btn" id="btn-wx-refresh" aria-label="Refresh weather"><svg class="i" width="21" height="21"><use href="#i-refresh"/></svg></button>
+      </div>
+    </header>
+    <div class="scroll" data-scroll-for="today">
+      <div class="pad">
+        <h1 class="big-title" id="greet"></h1>
+        <p class="sub" id="today-date"></p>
+        <div id="wx-slot"></div>
+        <button class="btn wide" id="btn-generate" style="margin-top:16px">
+          <svg class="i" width="19" height="19"><use href="#i-sparkle"/></svg>
+          <span data-t="today.generate"></span>
+        </button>
+        <div id="today-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= WARDROBE ======================= -->
+  <section class="view" id="v-wardrobe">
+    <header class="bar" data-scroll="wardrobe">
+      <div class="bar-side">
+        <button class="bar-btn" id="btn-search" aria-label="Search"><svg class="i" width="21" height="21"><use href="#i-search"/></svg></button>
+      </div>
+      <div class="bar-title" data-t="tab.wardrobe"></div>
+      <div class="bar-side right">
+        <button class="bar-btn" id="btn-add" aria-label="Add item"><svg class="i" width="22" height="22"><use href="#i-plus"/></svg></button>
+      </div>
+    </header>
+    <div class="scroll" data-scroll-for="wardrobe">
+      <div class="pad">
+        <h1 class="big-title" data-t="tab.wardrobe"></h1>
+        <p class="sub" id="wardrobe-count"></p>
+        <div class="field hidden" id="search-field" style="margin-top:0;margin-bottom:14px">
+          <input type="text" id="search-input" placeholder="" autocomplete="off" autocorrect="off" spellcheck="false">
+        </div>
+        <div class="filters" id="filters"></div>
+        <div id="wardrobe-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= FITS ======================= -->
+  <section class="view" id="v-fits">
+    <header class="bar" data-scroll="fits">
+      <div class="bar-side"></div>
+      <div class="bar-title" data-t="tab.fits"></div>
+      <div class="bar-side right">
+        <button class="bar-btn" id="btn-generate-2" aria-label="New outfit"><svg class="i" width="21" height="21"><use href="#i-sparkle"/></svg></button>
+      </div>
+    </header>
+    <div class="scroll" data-scroll-for="fits">
+      <div class="pad">
+        <h1 class="big-title" data-t="tab.fits"></h1>
+        <p class="sub" id="fits-count"></p>
+        <div id="fits-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= SETTINGS ======================= -->
+  <section class="view" id="v-settings">
+    <header class="bar" data-scroll="settings">
+      <div class="bar-side"></div>
+      <div class="bar-title" data-t="tab.settings"></div>
+      <div class="bar-side right"></div>
+    </header>
+    <div class="scroll" data-scroll-for="settings">
+      <div class="pad">
+        <h1 class="big-title" data-t="tab.settings"></h1>
+        <p class="sub" id="settings-sub"></p>
+        <div id="settings-body"></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab on" data-tab="today"><svg class="i" width="23" height="23"><use href="#i-today"/></svg><span data-t="tab.today"></span></button>
+  <button class="tab" data-tab="wardrobe"><svg class="i" width="23" height="23"><use href="#i-hanger"/></svg><span data-t="tab.wardrobe"></span></button>
+  <button class="tab" data-tab="fits"><svg class="i" width="23" height="23"><use href="#i-sparkle"/></svg><span data-t="tab.fits"></span></button>
+  <button class="tab" data-tab="settings"><svg class="i" width="23" height="23"><use href="#i-gear"/></svg><span data-t="tab.settings"></span></button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true">
+  <div class="grab" id="grab"></div>
+  <div class="sheet-h">
+    <h2 id="sheet-title"></h2>
+    <button class="x" id="sheet-x" aria-label="Close"><svg class="i" width="17" height="17"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="sheet-b" id="sheet-body"></div>
+</div>
+
+<input type="file" id="file-input" accept="image/*" multiple class="hidden">
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* ==========================================================================
+   SchlauSchrank
+   A wardrobe you photograph or describe, and an AI stylist that dresses you
+   from it. Everything lives in IndexedDB on this device: photos, garments,
+   outfits, your API key. The only things that leave the phone are the weather
+   lookup (Open-Meteo, no account) and the styling calls you explicitly make
+   to the Claude API with your own key.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- strings */
+const STRINGS = {
+  en: {
+    'tab.today':'Today', 'tab.wardrobe':'Wardrobe', 'tab.fits':'Outfits', 'tab.settings':'Settings',
+
+    'greet.morning':'Good morning', 'greet.afternoon':'Good afternoon',
+    'greet.evening':'Good evening', 'greet.night':'Still up',
+
+    'today.generate':'Style me',
+    'today.restyle':'Style me again',
+    'today.picks':'Today’s picks',
+    'today.empty.title':'Nothing to work with yet',
+    'today.empty.body':'Add a few garments and I’ll put outfits together from what you actually own.',
+    'today.empty.cta':'Add your first garment',
+    'today.nokey.title':'Add your API key',
+    'today.nokey.body':'Outfits are put together by Claude. Paste an Anthropic API key in Settings — it stays on this device.',
+    'today.nokey.cta':'Open Settings',
+
+    'wx.loading':'Reading the forecast…',
+    'wx.off.title':'No weather yet',
+    'wx.off.body':'Share your location once, or type a city. The forecast is what keeps the outfits sensible.',
+    'wx.locate':'Use my location',
+    'wx.city':'Type a city',
+    'wx.feels':'Feels like', 'wx.wind':'Wind', 'wx.rain':'Rain', 'wx.range':'Today',
+    'wx.denied':'Location was declined — type a city instead.',
+    'wx.failed':'Could not reach the weather service.',
+    'wx.search':'City or town',
+    'wx.searching':'Searching…',
+    'wx.noplace':'No place by that name.',
+
+    'w.add':'Add a garment',
+    'w.count.zero':'Empty for now',
+    'w.count.one':'1 garment',
+    'w.count.many':'{n} garments',
+    'w.filtered':'{n} of {total}',
+    'w.all':'All',
+    'w.empty.title':'Your wardrobe is empty',
+    'w.empty.body':'Photograph what you own, speak it out loud, or just type it. Claude fills in the details.',
+    'w.nomatch.title':'Nothing matches',
+    'w.nomatch.body':'Try another category, or clear the search.',
+    'w.search.ph':'Search garments',
+
+    'add.title':'Add a garment',
+    'add.photo':'Photograph it', 'add.photo.sub':'Camera or library — several at once is fine',
+    'add.voice':'Say it out loud', 'add.voice.sub':'“Black wool coat, knee length, quite warm”',
+    'add.text':'Type it', 'add.text.sub':'A sentence per garment is plenty',
+    'add.manual':'Fill it in myself', 'add.manual.sub':'No AI, no key needed',
+
+    'voice.title':'Describe your clothes',
+    'voice.ph':'Tap the microphone and describe one garment, or several in a row.',
+    'voice.start':'Start', 'voice.stop':'Stop',
+    'voice.unsupported':'This browser has no speech recognition. Type instead — same result.',
+    'voice.use':'Use this',
+
+    'text.title':'Describe your clothes',
+    'text.ph':'Navy merino crew neck, quite thin.\nBlack raw denim jeans, straight leg.\nWhite leather trainers, a bit scuffed.',
+    'text.hint':'One garment per line, or one long paragraph — either works.',
+    'text.read':'Read this',
+
+    'ai.reading':'Reading your photo…',
+    'ai.reading.n':'Reading photo {i} of {n}…',
+    'ai.parsing':'Working out what you own…',
+    'ai.styling':'Putting outfits together…',
+    'ai.trending':'Checking what people are wearing…',
+    'ai.added.one':'Added 1 garment',
+    'ai.added.many':'Added {n} garments',
+    'ai.nothing':'Nothing recognisable in there.',
+    'ai.failed':'Claude call failed: {msg}',
+    'ai.nokey':'Add your API key in Settings first.',
+
+    'item.title':'Garment',
+    'item.name':'Name', 'item.category':'Category', 'item.subtype':'Kind',
+    'item.colors':'Colours', 'item.pattern':'Pattern', 'item.material':'Material',
+    'item.brand':'Brand', 'item.notes':'Notes', 'item.seasons':'Seasons',
+    'item.warmth':'Warmth', 'item.formality':'Formality', 'item.fit':'Fit',
+    'item.worn':'Worn {n}×', 'item.worn.never':'Never worn',
+    'item.lastworn':'Last worn {d}',
+    'item.markworn':'Mark as worn',
+    'item.favorite':'Favourite',
+    'item.archive':'Pack away', 'item.unarchive':'Bring back',
+    'item.archived':'Packed away — left out of new outfits',
+    'item.delete':'Delete garment',
+    'item.delete.confirm':'Delete this garment for good?',
+    'item.saved':'Saved',
+    'item.deleted':'Deleted',
+    'item.photo.add':'Add a photo',
+    'item.photo.replace':'Replace photo',
+
+    'fit.title':'Outfit',
+    'fit.count.zero':'No outfits yet',
+    'fit.count.one':'1 outfit',
+    'fit.count.many':'{n} outfits',
+    'fit.empty.title':'No outfits yet',
+    'fit.empty.body':'Ask for a set and they’ll collect here — with what the weather was and why each piece was chosen.',
+    'fit.save':'Keep this', 'fit.saved':'Kept', 'fit.unsave':'Kept — tap to drop',
+    'fit.wear':'I wore this',
+    'fit.worn':'Worn — every piece counted',
+    'fit.delete':'Delete outfit',
+    'fit.pieces':'Pieces',
+    'fit.why':'Why it works',
+    'fit.missing':'Missing from your wardrobe',
+    'fit.trend':'On trend',
+    'fit.for':'For {occasion}',
+
+    'gen.title':'What’s the day?',
+    'gen.sub':'The forecast is already in. Tell me the rest.',
+    'gen.occasion':'Occasion',
+    'gen.occ.everyday':'Everyday', 'gen.occ.work':'Work', 'gen.occ.smart':'Smart',
+    'gen.occ.date':'Going out', 'gen.occ.sport':'Active', 'gen.occ.formal':'Formal',
+    'gen.notes':'Anything else?',
+    'gen.notes.ph':'Long walk, then dinner. Nothing too warm.',
+    'gen.count':'How many?',
+    'gen.trends':'Weigh in current trends',
+    'gen.trends.sub':'One extra web-search call, cached for a day',
+    'gen.go':'Put it together',
+    'gen.need':'You need at least a top and a bottom (or a dress) before I can dress you.',
+
+    'set.stylist':'Stylist',
+    'set.key':'Anthropic API key',
+    'set.key.ph':'sk-ant-…',
+    'set.key.hint':'Kept in IndexedDB on this device and sent only to api.anthropic.com. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.',
+    'set.key.set':'Key saved',
+    'set.key.none':'Not set',
+    'set.key.clear':'Remove key',
+    'set.model':'Model',
+    'set.model.hint':'Opus 5 reads photos and composes best. Sonnet 5 is a good deal cheaper; Haiku 4.5 is cheapest and roughest.',
+    'set.profile':'Your style',
+    'set.profile.ph':'Quiet, a bit tailored. No logos. I run cold.',
+    'set.profile.hint':'Handed to Claude with every request. Two sentences do more than twenty.',
+    'set.sizes':'Sizes and fit notes',
+    'set.sizes.ph':'M tops, 32/32 trousers, 44 shoes. Long arms.',
+
+    'set.place':'Place and weather',
+    'set.location':'Location',
+    'set.location.none':'Not set',
+    'set.units':'Units',
+    'set.units.c':'Celsius', 'set.units.f':'Fahrenheit',
+
+    'set.app':'App',
+    'set.lang':'Language',
+    'set.data':'Your data',
+    'set.export':'Export a backup',
+    'set.export.sub':'One JSON file, photos included',
+    'set.import':'Restore from backup',
+    'set.import.sub':'Adds to what’s already here',
+    'set.import.done':'Restored {n} garments and {m} outfits',
+    'set.import.bad':'That file isn’t a SchlauSchrank backup.',
+    'set.wipe':'Erase everything',
+    'set.wipe.sub':'Garments, outfits, settings — all of it',
+    'set.wipe.confirm':'Erase every garment, outfit and setting on this device?',
+    'set.wiped':'Erased',
+    'set.about':'SchlauSchrank keeps your wardrobe on this device and nowhere else. Styling runs on the Claude API with your own key; the forecast comes from Open-Meteo, which needs no account.',
+    'set.storage':'{n} garments · {mb} MB of photos',
+
+    'common.cancel':'Cancel', 'common.save':'Save', 'common.done':'Done',
+    'common.delete':'Delete', 'common.close':'Close', 'common.ok':'OK',
+    'common.none':'None', 'common.yes':'Yes', 'common.no':'No',
+    'common.retry':'Try again',
+    'common.never':'never',
+    'common.change':'Change',
+
+    'cat.top':'Tops', 'cat.bottom':'Bottoms', 'cat.dress':'Dresses',
+    'cat.outer':'Outerwear', 'cat.shoes':'Shoes', 'cat.accessory':'Accessories',
+    'cat.top.one':'Top', 'cat.bottom.one':'Bottom', 'cat.dress.one':'Dress',
+    'cat.outer.one':'Outer layer', 'cat.shoes.one':'Shoes', 'cat.accessory.one':'Accessory',
+
+    'season.spring':'Spring', 'season.summer':'Summer',
+    'season.autumn':'Autumn', 'season.winter':'Winter',
+
+    'fitcut.slim':'Slim', 'fitcut.regular':'Regular', 'fitcut.relaxed':'Relaxed', 'fitcut.oversized':'Oversized',
+  },
+
+  pl: {
+    'tab.today':'Dziś', 'tab.wardrobe':'Szafa', 'tab.fits':'Zestawy', 'tab.settings':'Ustawienia',
+
+    'greet.morning':'Dzień dobry', 'greet.afternoon':'Dzień dobry',
+    'greet.evening':'Dobry wieczór', 'greet.night':'Jeszcze na nogach',
+
+    'today.generate':'Ubierz mnie',
+    'today.restyle':'Ubierz mnie inaczej',
+    'today.picks':'Na dziś',
+    'today.empty.title':'Nie ma jeszcze z czego',
+    'today.empty.body':'Dodaj kilka ubrań, a złożę zestawy z tego, co naprawdę masz.',
+    'today.empty.cta':'Dodaj pierwsze ubranie',
+    'today.nokey.title':'Dodaj klucz API',
+    'today.nokey.body':'Zestawy układa Claude. Wklej klucz Anthropic w Ustawieniach — zostaje na tym urządzeniu.',
+    'today.nokey.cta':'Otwórz Ustawienia',
+
+    'wx.loading':'Sprawdzam pogodę…',
+    'wx.off.title':'Brak pogody',
+    'wx.off.body':'Udostępnij raz lokalizację albo wpisz miasto. To pogoda pilnuje, żeby zestawy miały sens.',
+    'wx.locate':'Użyj mojej lokalizacji',
+    'wx.city':'Wpisz miasto',
+    'wx.feels':'Odczuwalna', 'wx.wind':'Wiatr', 'wx.rain':'Deszcz', 'wx.range':'Dziś',
+    'wx.denied':'Odmowa lokalizacji — wpisz miasto.',
+    'wx.failed':'Nie udało się połączyć z serwisem pogodowym.',
+    'wx.search':'Miasto lub miejscowość',
+    'wx.searching':'Szukam…',
+    'wx.noplace':'Nie ma takiego miejsca.',
+
+    'w.add':'Dodaj ubranie',
+    'w.count.zero':'Na razie pusto',
+    'w.count.one':'1 ubranie',
+    'w.count.many':'Ubrań: {n}',
+    'w.filtered':'{n} z {total}',
+    'w.all':'Wszystko',
+    'w.empty.title':'Szafa jest pusta',
+    'w.empty.body':'Zrób zdjęcie, powiedz na głos albo po prostu wpisz. Claude uzupełni resztę.',
+    'w.nomatch.title':'Nic nie pasuje',
+    'w.nomatch.body':'Spróbuj innej kategorii albo wyczyść wyszukiwanie.',
+    'w.search.ph':'Szukaj w szafie',
+
+    'add.title':'Dodaj ubranie',
+    'add.photo':'Zrób zdjęcie', 'add.photo.sub':'Aparat lub galeria — może być kilka naraz',
+    'add.voice':'Powiedz na głos', 'add.voice.sub':'„Czarny wełniany płaszcz do kolan, ciepły”',
+    'add.text':'Wpisz', 'add.text.sub':'Jedno zdanie na ubranie w zupełności wystarczy',
+    'add.manual':'Wypełnię sam', 'add.manual.sub':'Bez AI, bez klucza',
+
+    'voice.title':'Opisz swoje ubrania',
+    'voice.ph':'Dotknij mikrofonu i opisz jedno ubranie albo kilka po kolei.',
+    'voice.start':'Start', 'voice.stop':'Stop',
+    'voice.unsupported':'Ta przeglądarka nie rozpoznaje mowy. Wpisz — wyjdzie na to samo.',
+    'voice.use':'Użyj tego',
+
+    'text.title':'Opisz swoje ubrania',
+    'text.ph':'Granatowy sweter z merynosa, cienki.\nCzarne surowe dżinsy, prosta nogawka.\nBiałe skórzane sneakersy, lekko zniszczone.',
+    'text.hint':'Jedno ubranie w linijce albo jeden długi akapit — obie formy działają.',
+    'text.read':'Przeczytaj to',
+
+    'ai.reading':'Czytam zdjęcie…',
+    'ai.reading.n':'Czytam zdjęcie {i} z {n}…',
+    'ai.parsing':'Ustalam, co masz…',
+    'ai.styling':'Składam zestawy…',
+    'ai.trending':'Sprawdzam, co się teraz nosi…',
+    'ai.added.one':'Dodano 1 ubranie',
+    'ai.added.many':'Dodano ubrań: {n}',
+    'ai.nothing':'Nic rozpoznawalnego.',
+    'ai.failed':'Błąd wywołania Claude: {msg}',
+    'ai.nokey':'Najpierw dodaj klucz API w Ustawieniach.',
+
+    'item.title':'Ubranie',
+    'item.name':'Nazwa', 'item.category':'Kategoria', 'item.subtype':'Rodzaj',
+    'item.colors':'Kolory', 'item.pattern':'Wzór', 'item.material':'Materiał',
+    'item.brand':'Marka', 'item.notes':'Notatki', 'item.seasons':'Pory roku',
+    'item.warmth':'Ciepło', 'item.formality':'Elegancja', 'item.fit':'Krój',
+    'item.worn':'Noszone {n}×', 'item.worn.never':'Nigdy nienoszone',
+    'item.lastworn':'Ostatnio {d}',
+    'item.markworn':'Oznacz jako noszone',
+    'item.favorite':'Ulubione',
+    'item.archive':'Schowaj', 'item.unarchive':'Wyjmij',
+    'item.archived':'Schowane — pomijane w nowych zestawach',
+    'item.delete':'Usuń ubranie',
+    'item.delete.confirm':'Usunąć to ubranie na zawsze?',
+    'item.saved':'Zapisano',
+    'item.deleted':'Usunięto',
+    'item.photo.add':'Dodaj zdjęcie',
+    'item.photo.replace':'Zmień zdjęcie',
+
+    'fit.title':'Zestaw',
+    'fit.count.zero':'Brak zestawów',
+    'fit.count.one':'1 zestaw',
+    'fit.count.many':'Zestawów: {n}',
+    'fit.empty.title':'Nie ma jeszcze zestawów',
+    'fit.empty.body':'Poproś o komplet, a zbiorą się tutaj — razem z pogodą i uzasadnieniem każdego elementu.',
+    'fit.save':'Zachowaj', 'fit.saved':'Zachowany', 'fit.unsave':'Zachowany — dotknij, by usunąć',
+    'fit.wear':'Założyłem to',
+    'fit.worn':'Noszone — policzone każdemu elementowi',
+    'fit.delete':'Usuń zestaw',
+    'fit.pieces':'Elementy',
+    'fit.why':'Dlaczego działa',
+    'fit.missing':'Czego brakuje w szafie',
+    'fit.trend':'W trendzie',
+    'fit.for':'Na: {occasion}',
+
+    'gen.title':'Co dziś w planie?',
+    'gen.sub':'Pogodę już mam. Powiedz resztę.',
+    'gen.occasion':'Okazja',
+    'gen.occ.everyday':'Codziennie', 'gen.occ.work':'Praca', 'gen.occ.smart':'Elegancko',
+    'gen.occ.date':'Wyjście', 'gen.occ.sport':'Aktywnie', 'gen.occ.formal':'Formalnie',
+    'gen.notes':'Coś jeszcze?',
+    'gen.notes.ph':'Długi spacer, potem kolacja. Nic za ciepłego.',
+    'gen.count':'Ile zestawów?',
+    'gen.trends':'Uwzględnij aktualne trendy',
+    'gen.trends.sub':'Jedno dodatkowe wyszukiwanie, zapamiętane na dobę',
+    'gen.go':'Składaj',
+    'gen.need':'Potrzebuję przynajmniej góry i dołu (albo sukienki), żeby cię ubrać.',
+
+    'set.stylist':'Stylista',
+    'set.key':'Klucz API Anthropic',
+    'set.key.ph':'sk-ant-…',
+    'set.key.hint':'Trzymany w IndexedDB na tym urządzeniu i wysyłany wyłącznie do api.anthropic.com. Klucz weźmiesz z <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.',
+    'set.key.set':'Klucz zapisany',
+    'set.key.none':'Brak',
+    'set.key.clear':'Usuń klucz',
+    'set.model':'Model',
+    'set.model.hint':'Opus 5 najlepiej czyta zdjęcia i komponuje. Sonnet 5 jest sporo tańszy, Haiku 4.5 najtańszy i najbardziej zgrubny.',
+    'set.profile':'Twój styl',
+    'set.profile.ph':'Spokojnie, lekko na miarę. Bez logo. Marznę.',
+    'set.profile.hint':'Trafia do Claude przy każdym zapytaniu. Dwa zdania robią więcej niż dwadzieścia.',
+    'set.sizes':'Rozmiary i uwagi o kroju',
+    'set.sizes.ph':'Góra M, spodnie 32/32, buty 44. Długie ręce.',
+
+    'set.place':'Miejsce i pogoda',
+    'set.location':'Lokalizacja',
+    'set.location.none':'Nie ustawiono',
+    'set.units':'Jednostki',
+    'set.units.c':'Celsjusz', 'set.units.f':'Fahrenheit',
+
+    'set.app':'Aplikacja',
+    'set.lang':'Język',
+    'set.data':'Twoje dane',
+    'set.export':'Wyeksportuj kopię',
+    'set.export.sub':'Jeden plik JSON, ze zdjęciami',
+    'set.import':'Wczytaj kopię',
+    'set.import.sub':'Dokłada do tego, co już jest',
+    'set.import.done':'Wczytano ubrań: {n}, zestawów: {m}',
+    'set.import.bad':'To nie jest kopia SchlauSchrank.',
+    'set.wipe':'Wymaż wszystko',
+    'set.wipe.sub':'Ubrania, zestawy, ustawienia — całość',
+    'set.wipe.confirm':'Wymazać wszystkie ubrania, zestawy i ustawienia z tego urządzenia?',
+    'set.wiped':'Wymazano',
+    'set.about':'SchlauSchrank trzyma twoją szafę na tym urządzeniu i nigdzie indziej. Stylizacja działa przez API Claude na twoim własnym kluczu; pogoda pochodzi z Open-Meteo, które nie wymaga konta.',
+    'set.storage':'Ubrań: {n} · {mb} MB zdjęć',
+
+    'common.cancel':'Anuluj', 'common.save':'Zapisz', 'common.done':'Gotowe',
+    'common.delete':'Usuń', 'common.close':'Zamknij', 'common.ok':'OK',
+    'common.none':'Brak', 'common.yes':'Tak', 'common.no':'Nie',
+    'common.retry':'Spróbuj ponownie',
+    'common.never':'nigdy',
+    'common.change':'Zmień',
+
+    'cat.top':'Góra', 'cat.bottom':'Dół', 'cat.dress':'Sukienki',
+    'cat.outer':'Okrycia', 'cat.shoes':'Buty', 'cat.accessory':'Dodatki',
+    'cat.top.one':'Góra', 'cat.bottom.one':'Dół', 'cat.dress.one':'Sukienka',
+    'cat.outer.one':'Okrycie', 'cat.shoes.one':'Buty', 'cat.accessory.one':'Dodatek',
+
+    'season.spring':'Wiosna', 'season.summer':'Lato',
+    'season.autumn':'Jesień', 'season.winter':'Zima',
+
+    'fitcut.slim':'Dopasowany', 'fitcut.regular':'Zwykły', 'fitcut.relaxed':'Luźny', 'fitcut.oversized':'Oversize',
+  },
+};
+
+let LANG = 'en';
+function t(key, vars) {
+  let s = (STRINGS[LANG] && STRINGS[LANG][key]) || STRINGS.en[key] || key;
+  if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
+  return s;
+}
+
+/* ---------------------------------------------------------------- domain */
+const CATEGORIES = ['top', 'bottom', 'dress', 'outer', 'shoes', 'accessory'];
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const FIT_CUTS = ['slim', 'regular', 'relaxed', 'oversized'];
+const OCCASIONS = ['everyday', 'work', 'smart', 'date', 'sport', 'formal'];
+
+// What each model can be asked for. Effort and the newer web-search tool are
+// not available on Haiku, so the request builder checks here rather than
+// discovering it as a 400 halfway through a styling call.
+const MODELS = {
+  'claude-opus-5':    { label: 'Opus 5',    effort: true,  search: 'web_search_20260209', price: '$5 / $25 per Mtok' },
+  'claude-sonnet-5':  { label: 'Sonnet 5',  effort: true,  search: 'web_search_20260209', price: '$3 / $15 per Mtok' },
+  'claude-haiku-4-5': { label: 'Haiku 4.5', effort: false, search: 'web_search_20250305', price: '$1 / $5 per Mtok' },
+};
+const DEFAULT_MODEL = 'claude-opus-5';
+
+/* ---------------------------------------------------------------- storage */
+const DB_NAME = 'schlauschrank';
+const DB_VERSION = 1;
+let _db = null;
+
+function openDB() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('items')) {
+        const s = db.createObjectStore('items', { keyPath: 'id' });
+        s.createIndex('byCat', 'category');
+        s.createIndex('byCreated', 'createdAt');
+      }
+      if (!db.objectStoreNames.contains('outfits')) {
+        const s = db.createObjectStore('outfits', { keyPath: 'id' });
+        s.createIndex('byCreated', 'createdAt');
+      }
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'k' });
+    };
+    req.onsuccess = () => { _db = req.result; res(_db); };
+    req.onerror = () => rej(req.error);
+  });
+}
+
+function tx(store, mode) {
+  return openDB().then(db => db.transaction(store, mode).objectStore(store));
+}
+function asPromise(req) {
+  return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+}
+
+const DB = {
+  all: (store) => tx(store, 'readonly').then(s => asPromise(s.getAll())),
+  get: (store, id) => tx(store, 'readonly').then(s => asPromise(s.get(id))),
+  put: (store, val) => tx(store, 'readwrite').then(s => asPromise(s.put(val))),
+  del: (store, id) => tx(store, 'readwrite').then(s => asPromise(s.delete(id))),
+  clear: (store) => tx(store, 'readwrite').then(s => asPromise(s.clear())),
+  kvGet: (k, dflt) => DB.get('kv', k).then(r => (r === undefined ? dflt : r.v)),
+  kvSet: (k, v) => DB.put('kv', { k, v }),
+};
+
+/* ------------------------------------------------------------- app state */
+const S = {
+  settings: {
+    lang: 'en',
+    apiKey: '',
+    model: DEFAULT_MODEL,
+    units: 'c',
+    profile: '',
+    sizes: '',
+    place: null,          // { name, country, lat, lon }
+    useTrends: true,
+  },
+  items: [],
+  outfits: [],
+  weather: null,          // { t, feels, code, wind, pop, tmin, tmax, place, at }
+  tab: 'today',
+  filter: 'all',
+  search: '',
+  draftOutfits: [],       // freshly generated, not yet kept
+  busy: false,
+  busyMsg: '',
+};
+
+/* Today's picks are not "saved" outfits, but losing them to a reload is still
+   losing work — the user paid for them. They live in kv until replaced. */
+function saveDrafts() { return DB.kvSet('drafts', S.draftOutfits); }
+
+/* ---------------------------------------------------------------- helpers */
+const $ = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+
+function uid() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+}
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+let _toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('on'), 3200);
+}
+
+function haptic(ms) {
+  if (navigator.vibrate) { try { navigator.vibrate(ms || 8); } catch (e) {} }
+}
+
+function fmtDate(ts) {
+  if (!ts) return t('common.never');
+  const d = new Date(ts);
+  const loc = LANG === 'pl' ? 'pl-PL' : 'en-GB';
+  return d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+}
+function fmtLongDate(ts) {
+  const loc = LANG === 'pl' ? 'pl-PL' : 'en-GB';
+  return new Date(ts).toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function toF(c) { return c * 9 / 5 + 32; }
+function showTemp(c) {
+  if (c == null || isNaN(c)) return '–';
+  const v = S.settings.units === 'f' ? toF(c) : c;
+  return Math.round(v) + '°';
+}
+// showTemp already carries the degree sign, so this is the letter alone.
+function tempUnit() { return S.settings.units === 'f' ? 'F' : 'C'; }
+
+/* Object URLs for blobs. Kept in a map so a re-render reuses the same URL and
+   we can hand them all back when a garment goes away. */
+const _urls = new Map();
+function blobURL(key, blob) {
+  if (!blob) return null;
+  if (_urls.has(key)) return _urls.get(key);
+  const u = URL.createObjectURL(blob);
+  _urls.set(key, u);
+  return u;
+}
+function revokeURL(key) {
+  if (_urls.has(key)) { URL.revokeObjectURL(_urls.get(key)); _urls.delete(key); }
+}
+
+/* Downscale an image file to a JPEG blob with the long edge capped. Photos of
+   clothes do not need to be large; the API bills by pixel and IndexedDB has to
+   hold every garment you own. */
+function shrink(file, maxEdge, quality) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      c.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/jpeg', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('not an image')); };
+    img.src = url;
+  });
+}
+
+function blobToBase64(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+function blobToDataURL(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result));
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+function dataURLToBlob(u) {
+  const [head, b64] = String(u).split(',');
+  const mime = (head.match(/:(.*?);/) || [, 'image/jpeg'])[1];
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
+/* ==========================================================================
+   Weather — Open-Meteo. No key, no account, CORS-friendly. We ask for the
+   current conditions plus today's range, because "it is 9°C now" and "it will
+   be 19°C by four" want different jackets.
+   ========================================================================== */
+const WMO = {
+  0:  { i: 'i-sun',    en: 'Clear',                  pl: 'Bezchmurnie' },
+  1:  { i: 'i-sun',    en: 'Mostly clear',           pl: 'Przeważnie bezchmurnie' },
+  2:  { i: 'i-partly', en: 'Partly cloudy',          pl: 'Częściowe zachmurzenie' },
+  3:  { i: 'i-cloud',  en: 'Overcast',               pl: 'Pochmurno' },
+  45: { i: 'i-fog',    en: 'Fog',                    pl: 'Mgła' },
+  48: { i: 'i-fog',    en: 'Freezing fog',           pl: 'Marznąca mgła' },
+  51: { i: 'i-rain',   en: 'Light drizzle',          pl: 'Lekka mżawka' },
+  53: { i: 'i-rain',   en: 'Drizzle',                pl: 'Mżawka' },
+  55: { i: 'i-rain',   en: 'Heavy drizzle',          pl: 'Gęsta mżawka' },
+  56: { i: 'i-rain',   en: 'Freezing drizzle',       pl: 'Marznąca mżawka' },
+  57: { i: 'i-rain',   en: 'Freezing drizzle',       pl: 'Marznąca mżawka' },
+  61: { i: 'i-rain',   en: 'Light rain',             pl: 'Słaby deszcz' },
+  63: { i: 'i-rain',   en: 'Rain',                   pl: 'Deszcz' },
+  65: { i: 'i-rain',   en: 'Heavy rain',             pl: 'Ulewa' },
+  66: { i: 'i-rain',   en: 'Freezing rain',          pl: 'Marznący deszcz' },
+  67: { i: 'i-rain',   en: 'Freezing rain',          pl: 'Marznący deszcz' },
+  71: { i: 'i-snow',   en: 'Light snow',             pl: 'Słaby śnieg' },
+  73: { i: 'i-snow',   en: 'Snow',                   pl: 'Śnieg' },
+  75: { i: 'i-snow',   en: 'Heavy snow',             pl: 'Intensywny śnieg' },
+  77: { i: 'i-snow',   en: 'Snow grains',            pl: 'Śnieg ziarnisty' },
+  80: { i: 'i-rain',   en: 'Light showers',          pl: 'Przelotne opady' },
+  81: { i: 'i-rain',   en: 'Showers',                pl: 'Przelotny deszcz' },
+  82: { i: 'i-rain',   en: 'Heavy showers',          pl: 'Silne opady' },
+  85: { i: 'i-snow',   en: 'Snow showers',           pl: 'Przelotny śnieg' },
+  86: { i: 'i-snow',   en: 'Heavy snow showers',     pl: 'Silny przelotny śnieg' },
+  95: { i: 'i-storm',  en: 'Thunderstorm',           pl: 'Burza' },
+  96: { i: 'i-storm',  en: 'Thunderstorm with hail', pl: 'Burza z gradem' },
+  99: { i: 'i-storm',  en: 'Thunderstorm with hail', pl: 'Burza z gradem' },
+};
+function wmo(code) { return WMO[code] || { i: 'i-cloud', en: 'Unsettled', pl: 'Zmienna pogoda' }; }
+function wmoText(code) { const w = wmo(code); return LANG === 'pl' ? w.pl : w.en; }
+
+// Open-Meteo gives no place name, so when the coordinates came from GPS we
+// borrow the city out of the IANA timezone. Good enough for a header line;
+// typing a city in Settings replaces it with the real one.
+function placeFromTimezone(tz) {
+  if (!tz) return '';
+  const tail = tz.split('/').pop() || '';
+  return tail.replace(/_/g, ' ');
+}
+
+async function fetchWeather(lat, lon) {
+  const url = 'https://api.open-meteo.com/v1/forecast'
+    + '?latitude=' + encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lon)
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,is_day'
+    + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code'
+    + '&timezone=auto&forecast_days=1';
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('weather ' + r.status);
+  const j = await r.json();
+  const c = j.current || {};
+  const d = j.daily || {};
+  return {
+    t: c.temperature_2m,
+    feels: c.apparent_temperature,
+    humidity: c.relative_humidity_2m,
+    code: c.weather_code,
+    wind: c.wind_speed_10m,
+    isDay: c.is_day !== 0,
+    tmin: d.temperature_2m_min ? d.temperature_2m_min[0] : null,
+    tmax: d.temperature_2m_max ? d.temperature_2m_max[0] : null,
+    pop: d.precipitation_probability_max ? d.precipitation_probability_max[0] : null,
+    dayCode: d.weather_code ? d.weather_code[0] : c.weather_code,
+    tz: j.timezone,
+    at: Date.now(),
+  };
+}
+
+async function geocode(name) {
+  const url = 'https://geocoding-api.open-meteo.com/v1/search?count=6&format=json'
+    + '&language=' + (LANG === 'pl' ? 'pl' : 'en')
+    + '&name=' + encodeURIComponent(name);
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('geocode ' + r.status);
+  const j = await r.json();
+  return (j.results || []).map(x => ({
+    name: x.name,
+    country: x.country || '',
+    admin: x.admin1 || '',
+    lat: x.latitude,
+    lon: x.longitude,
+  }));
+}
+
+function currentPosition() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error('no geolocation'));
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      e => rej(e),
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 10 * 60 * 1000 }
+    );
+  });
+}
+
+// Refresh if we have a place and the reading is older than 30 minutes.
+async function refreshWeather(force) {
+  const place = S.settings.place;
+  if (!place) return;
+  if (!force && S.weather && Date.now() - S.weather.at < 30 * 60 * 1000) return;
+  try {
+    const w = await fetchWeather(place.lat, place.lon);
+    w.place = place.name || placeFromTimezone(w.tz);
+    S.weather = w;
+    await DB.kvSet('weather', w);
+  } catch (e) {
+    // Keep whatever we had; a stale forecast beats an empty screen.
+    if (!S.weather) toast(t('wx.failed'));
+  }
+}
+
+/* A compact line for the model. Everything it needs to judge layers, in one
+   sentence rather than a JSON blob it has to interpret. */
+function weatherBrief() {
+  const w = S.weather;
+  if (!w) return 'Weather unknown — assume mild, dry conditions and say so.';
+  const u = S.settings.units === 'f' ? 'F' : 'C';
+  const cv = (c) => c == null ? '?' : Math.round(S.settings.units === 'f' ? toF(c) : c);
+  return [
+    (w.place ? w.place + ': ' : ''),
+    'now ' + cv(w.t) + '°' + u,
+    ' (feels ' + cv(w.feels) + '°' + u + ')',
+    ', ' + wmo(w.code).en.toLowerCase(),
+    '. Today ' + cv(w.tmin) + '° to ' + cv(w.tmax) + '°' + u,
+    w.pop != null ? ', ' + w.pop + '% chance of precipitation' : '',
+    w.wind != null ? ', wind ' + Math.round(w.wind) + ' km/h' : '',
+    '.',
+  ].join('');
+}
+
+/* ==========================================================================
+   Claude API — called straight from the page with the user's own key.
+   That needs the dangerous-direct-browser-access header; it is the supported
+   way to do this without a server, and the key never leaves the device except
+   to api.anthropic.com.
+   ========================================================================== */
+const API_URL = 'https://api.anthropic.com/v1/messages';
+const API_VERSION = '2023-06-01';
+
+class ClaudeError extends Error {}
+
+function modelInfo() { return MODELS[S.settings.model] || MODELS[DEFAULT_MODEL]; }
+
+async function claude(body, opts) {
+  const key = S.settings.apiKey;
+  if (!key) throw new ClaudeError(t('ai.nokey'));
+  const o = opts || {};
+  const attempts = 3;
+  let lastErr = null;
+
+  for (let a = 0; a < attempts; a++) {
+    let r;
+    try {
+      r = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': API_VERSION,
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify(body),
+        signal: o.signal,
+      });
+    } catch (e) {
+      lastErr = new ClaudeError('network');
+      if (a < attempts - 1) { await sleep(600 * (a + 1)); continue; }
+      throw lastErr;
+    }
+
+    if (r.ok) return r.json();
+
+    let msg = 'HTTP ' + r.status;
+    try {
+      const j = await r.json();
+      if (j && j.error && j.error.message) msg = j.error.message;
+    } catch (e) {}
+
+    // Rate limits and server hiccups are worth another go; a bad request is not.
+    if ((r.status === 429 || r.status >= 500) && a < attempts - 1) {
+      const ra = parseInt(r.headers.get('retry-after') || '', 10);
+      await sleep(isNaN(ra) ? 900 * (a + 1) : Math.min(ra * 1000, 8000));
+      lastErr = new ClaudeError(msg);
+      continue;
+    }
+    throw new ClaudeError(msg);
+  }
+  throw lastErr || new ClaudeError('unknown');
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+/* Pull the text out of a response, ignoring thinking and tool blocks. */
+function textOf(resp) {
+  return (resp.content || [])
+    .filter(b => b.type === 'text')
+    .map(b => b.text)
+    .join('\n')
+    .trim();
+}
+
+function guardStop(resp) {
+  if (resp.stop_reason === 'refusal') {
+    const cat = resp.stop_details && resp.stop_details.category;
+    throw new ClaudeError('declined' + (cat ? ' (' + cat + ')' : ''));
+  }
+  if (resp.stop_reason === 'max_tokens') {
+    throw new ClaudeError('response was cut off — try again, or a smaller batch');
+  }
+}
+
+/* A structured-output call: the response is guaranteed to parse. Effort is
+   only sent to models that accept it. */
+async function claudeJSON({ system, content, schema, maxTokens, effort }) {
+  const mi = modelInfo();
+  const body = {
+    model: S.settings.model,
+    max_tokens: maxTokens || 8000,
+    system,
+    messages: [{ role: 'user', content }],
+    output_config: { format: { type: 'json_schema', schema } },
+  };
+  if (mi.effort && effort) body.output_config.effort = effort;
+
+  const resp = await claude(body);
+  guardStop(resp);
+  const txt = textOf(resp);
+  try {
+    return JSON.parse(txt);
+  } catch (e) {
+    throw new ClaudeError('unparseable reply');
+  }
+}
+
+/* A free-text call that may use the server-side web search tool. Search turns
+   can stop with pause_turn; we hand the transcript back until it finishes.
+   Structured output is deliberately absent here — search results carry
+   citations, and the two cannot be combined. */
+async function claudeSearch({ system, prompt, maxTokens, effort, maxUses }) {
+  const mi = modelInfo();
+  const messages = [{ role: 'user', content: prompt }];
+  const base = {
+    model: S.settings.model,
+    max_tokens: maxTokens || 4000,
+    system,
+    tools: [{ type: mi.search, name: 'web_search', max_uses: maxUses || 4 }],
+  };
+  if (mi.effort && effort) base.output_config = { effort };
+
+  let out = '';
+  for (let i = 0; i < 4; i++) {
+    const resp = await claude(Object.assign({}, base, { messages }));
+    if (resp.stop_reason === 'refusal') throw new ClaudeError('declined');
+    out = textOf(resp);
+    if (resp.stop_reason !== 'pause_turn') return out;
+    // Paused mid-search: append the partial turn and let the server resume.
+    messages.push({ role: 'assistant', content: resp.content });
+  }
+  return out;
+}
+
+/* ==========================================================================
+   The stylist. Four jobs: read a photo, read a description, find out what is
+   being worn right now, and dress you from what you own.
+   ========================================================================== */
+
+const GARMENT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['garments'],
+  properties: {
+    garments: {
+      type: 'array',
+      description: 'One entry per distinct garment. Empty if there is no clothing to describe.',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'category', 'subtype', 'colors', 'pattern', 'material',
+                   'warmth', 'formality', 'seasons', 'fitCut', 'brand', 'notes'],
+        properties: {
+          name:      { type: 'string', description: 'Short label a person would use, e.g. "Navy merino crew neck".' },
+          category:  { type: 'string', enum: CATEGORIES },
+          subtype:   { type: 'string', description: 'The specific kind: crew neck, oxford shirt, chelsea boot, trench coat.' },
+          colors:    { type: 'array', items: { type: 'string' }, description: 'Plain colour words, dominant first.' },
+          pattern:   { type: 'string', description: 'solid, striped, checked, floral, herringbone… empty string if unclear.' },
+          material:  { type: 'string', description: 'Best guess: cotton, wool, denim, leather, synthetic. Empty string if unclear.' },
+          warmth:    { type: 'integer', enum: [1, 2, 3, 4, 5], description: '1 = for a hot day, 5 = for hard frost.' },
+          formality: { type: 'integer', enum: [1, 2, 3, 4, 5], description: '1 = gym or lounging, 3 = smart casual, 5 = black tie.' },
+          seasons:   { type: 'array', items: { type: 'string', enum: SEASONS } },
+          fitCut:    { type: 'string', enum: FIT_CUTS },
+          brand:     { type: 'string', description: 'Only if legible or stated. Empty string otherwise.' },
+          notes:     { type: 'string', description: 'Anything that changes how it is worn: condition, length, a detail. Empty string if nothing stands out.' },
+        },
+      },
+    },
+  },
+};
+
+const OUTFIT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['outfits'],
+  properties: {
+    outfits: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title', 'itemRefs', 'rationale', 'trendNote', 'gap'],
+        properties: {
+          title:     { type: 'string', description: 'Three or four words naming the look, not a sentence.' },
+          itemRefs:  { type: 'array', items: { type: 'string' },
+                       description: 'Reference codes from the wardrobe list, in the order they are worn.' },
+          rationale: { type: 'string', description: 'Two or three sentences: why these pieces, against this weather and this occasion.' },
+          trendNote: { type: 'string', description: 'One sentence on how it sits against current trends, or an empty string if there is nothing honest to say.' },
+          gap:       { type: 'string', description: 'One thing missing from the wardrobe that would lift this look, or an empty string.' },
+        },
+      },
+    },
+  },
+};
+
+function outLang() {
+  return LANG === 'pl'
+    ? 'Write every piece of prose in Polish.'
+    : 'Write every piece of prose in English.';
+}
+
+const TAGGER_SYSTEM = [
+  'You catalogue clothing for a personal wardrobe app.',
+  'You are given either a photograph or a spoken/typed description, and you return structured records.',
+  '',
+  'Rules:',
+  '- One record per distinct garment. A photo of a person wearing four things yields four records.',
+  '- Ignore anything that is not clothing: furniture, hangers, people, backgrounds, packaging.',
+  '- If a field is genuinely unclear, use an empty string or an empty array rather than inventing it. A wrong material is worse than a blank one.',
+  '- warmth and formality are the two fields the styling engine leans on hardest. Judge them against the garment as it would actually be worn.',
+  '- seasons should list every season the garment genuinely works in, not just the most obvious one.',
+  '- Names go in the app\'s language and stay short.',
+].join('\n');
+
+async function aiFromPhoto(blob) {
+  const b64 = await blobToBase64(blob);
+  const content = [
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+    { type: 'text', text: 'Catalogue every garment visible in this photo. ' + outLang() },
+  ];
+  const out = await claudeJSON({
+    system: TAGGER_SYSTEM,
+    content,
+    schema: GARMENT_SCHEMA,
+    maxTokens: 8000,
+    effort: 'low',
+  });
+  return out.garments || [];
+}
+
+async function aiFromText(text) {
+  const content = [{
+    type: 'text',
+    text: 'Turn this description of someone\'s clothes into records. It may cover one garment or many.\n\n'
+      + '---\n' + text + '\n---\n\n' + outLang(),
+  }];
+  const out = await claudeJSON({
+    system: TAGGER_SYSTEM,
+    content,
+    schema: GARMENT_SCHEMA,
+    maxTokens: 8000,
+    effort: 'low',
+  });
+  return out.garments || [];
+}
+
+/* ---- trends -------------------------------------------------------------
+   A short brief on what is actually being worn, fetched with the server-side
+   web search tool and cached for a day. Kept separate from the styling call
+   because search results carry citations, which structured output rejects. */
+function seasonNow() {
+  const m = new Date().getMonth();
+  if (m <= 1 || m === 11) return 'winter';
+  if (m <= 4) return 'spring';
+  if (m <= 7) return 'summer';
+  return 'autumn';
+}
+
+async function aiTrendBrief() {
+  const season = seasonNow();
+  const year = new Date().getFullYear();
+  const cacheKey = 'trends:' + season + ':' + year + ':' + LANG;
+  const cached = await DB.kvGet(cacheKey, null);
+  if (cached && Date.now() - cached.at < 24 * 60 * 60 * 1000) return cached.text;
+
+  const where = S.settings.place ? (S.settings.place.country || S.settings.place.name) : '';
+  const prompt = [
+    'Search for what people are actually wearing right now — ' + season + ' ' + year
+      + (where ? ', with a bias toward ' + where : '') + '.',
+    'Then write a brief of at most 150 words for a personal stylist to use today.',
+    '',
+    'Cover: silhouettes and proportions currently favoured, colours and tones in rotation,',
+    'which fabrics and finishes read as current, and any look that now reads as dated.',
+    '',
+    'Be concrete and wearable. No brand marketing, no runway-only pieces, no hedging.',
+    'Write it as plain prose with no headings, no lists and no citations. ' + outLang(),
+  ].join('\n');
+
+  const text = await claudeSearch({
+    system: 'You track what people are genuinely wearing on the street, not what magazines wish they were wearing. You are brief and specific.',
+    prompt,
+    maxTokens: 4000,
+    effort: 'low',
+    maxUses: 4,
+  });
+  if (text) await DB.kvSet(cacheKey, { at: Date.now(), text });
+  return text;
+}
+
+/* ---- the styling call ---------------------------------------------------
+   The wardrobe goes over as short reference codes rather than raw ids: fewer
+   tokens, and a code the model invents is obvious when we map it back. */
+function buildCatalog(items) {
+  const refMap = new Map();
+  const lines = [];
+  const byCat = {};
+  items.forEach(it => { (byCat[it.category] = byCat[it.category] || []).push(it); });
+
+  CATEGORIES.forEach(cat => {
+    const list = byCat[cat];
+    if (!list || !list.length) return;
+    lines.push('## ' + cat);
+    let n = 0;
+    list.forEach(it => {
+      const ref = cat[0] + (++n);   // t1, t2… b1, b2… — per category, so a code reads as its own kind
+      refMap.set(ref, it.id);
+      const bits = [
+        ref,
+        it.name || it.subtype || cat,
+        it.subtype && it.subtype !== it.name ? '(' + it.subtype + ')' : '',
+        (it.colors || []).join('/'),
+        it.pattern && it.pattern !== 'solid' ? it.pattern : '',
+        it.material || '',
+        'warmth ' + (it.warmth || 3),
+        'formality ' + (it.formality || 3),
+        (it.seasons || []).join('+'),
+        it.fitCut || '',
+        it.brand || '',
+        it.notes || '',
+        it.wearCount ? 'worn ' + it.wearCount + '×' : 'never worn',
+      ].filter(Boolean);
+      lines.push('- ' + bits.join(' | '));
+    });
+  });
+  return { text: lines.join('\n'), refMap };
+}
+
+const STYLIST_SYSTEM = [
+  'You are a personal stylist with one constraint that overrides everything else:',
+  'you may only use garments that are in the wardrobe list you are given.',
+  'You never invent a garment, and you never reference a code that is not in the list.',
+  '',
+  'How you work:',
+  '- Every outfit must be wearable outdoors in the stated weather. Layers follow the temperature, not the mood board.',
+  '- Every outfit needs a top and a bottom, or a dress, plus shoes. Outerwear when the weather calls for it. Accessories only when they earn their place.',
+  '- Match the occasion\'s formality. A three on the formality scale is smart casual; do not send someone to a formal dinner in a five-warmth parka over gym wear.',
+  '- Colour and proportion actually matter. Prefer combinations a person with taste would put together, not merely combinations that are warm enough.',
+  '- Make the outfits genuinely different from one another. Two variations of the same idea is one outfit, not two.',
+  '- Favour pieces that have been worn rarely when the choice is otherwise even — a wardrobe should circulate.',
+  '- If the wardrobe cannot honestly support an outfit for this weather and occasion, return fewer outfits and say what is missing in the gap field. Never pad the list.',
+  '',
+  'Your rationale is read by the person wearing it. Say what the pieces do together and why they suit the day. No filler, no flattery, no restating the weather back at them.',
+].join('\n');
+
+async function aiOutfits({ occasion, notes, count, trendBrief }) {
+  const usable = S.items.filter(i => !i.archived);
+  const { text: catalog, refMap } = buildCatalog(usable);
+
+  const parts = [
+    '# Wardrobe',
+    catalog,
+    '',
+    '# Today',
+    weatherBrief(),
+    'Date: ' + new Date().toISOString().slice(0, 10) + ' (' + seasonNow() + ').',
+    'Occasion: ' + occasion + '.',
+  ];
+  if (notes) parts.push('The person adds: ' + notes);
+  if (S.settings.profile) parts.push('', '# Their taste', S.settings.profile);
+  if (S.settings.sizes) parts.push('Sizes and fit notes: ' + S.settings.sizes);
+  if (trendBrief) parts.push('', '# What is being worn right now', trendBrief,
+    '(Use this as a light steer. A trend is never a reason to dress someone badly for the weather.)');
+  parts.push('', 'Compose ' + count + ' outfit' + (count === 1 ? '' : 's') + '. ' + outLang());
+
+  const out = await claudeJSON({
+    system: STYLIST_SYSTEM,
+    content: [{ type: 'text', text: parts.join('\n') }],
+    schema: OUTFIT_SCHEMA,
+    maxTokens: 16000,
+    effort: 'high',
+  });
+
+  // Map references back to real garments, dropping anything invented.
+  return (out.outfits || []).map(o => {
+    const ids = (o.itemRefs || [])
+      .map(r => refMap.get(String(r).trim()))
+      .filter(Boolean);
+    return {
+      id: uid(),
+      title: o.title || '',
+      itemIds: Array.from(new Set(ids)),
+      rationale: o.rationale || '',
+      trendNote: o.trendNote || '',
+      gap: o.gap || '',
+      occasion,
+      notes: notes || '',
+      weather: S.weather ? {
+        t: S.weather.t, feels: S.weather.feels, code: S.weather.code,
+        tmin: S.weather.tmin, tmax: S.weather.tmax, place: S.weather.place,
+      } : null,
+      createdAt: Date.now(),
+      saved: false,
+      worn: false,
+    };
+  }).filter(o => o.itemIds.length >= 2);
+}
+
+/* ==========================================================================
+   Rendering
+   ========================================================================== */
+function svg(id, size, cls) {
+  return '<svg class="i ' + (cls || '') + '" width="' + size + '" height="' + size + '" aria-hidden="true"><use href="#' + id + '"/></svg>';
+}
+function applyStrings() {
+  $$('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  document.documentElement.lang = LANG;
+  $('#search-input').placeholder = t('w.search.ph');
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return t('greet.night');
+  if (h < 12) return t('greet.morning');
+  if (h < 18) return t('greet.afternoon');
+  return t('greet.evening');
+}
+
+function itemById(id) { return S.items.find(i => i.id === id); }
+
+function thumbHTML(it, size) {
+  if (!it) return '<div class="t">' + svg('i-hanger', 20) + '</div>';
+  const u = it.thumb ? blobURL('t:' + it.id, it.thumb) : null;
+  return u
+    ? '<div class="t"><img src="' + u + '" alt="' + esc(it.name) + '" loading="lazy"></div>'
+    : '<div class="t">' + svg('i-hanger', 20) + '</div>';
+}
+
+function meterHTML(v, max) {
+  let s = '<span class="meter">';
+  for (let i = 1; i <= (max || 5); i++) s += '<i class="' + (i <= v ? 'on' : '') + '"></i>';
+  return s + '</span>';
+}
+
+/* ---------------------------------------------------------------- weather */
+function renderWeather() {
+  const slot = $('#wx-slot');
+  const w = S.weather;
+
+  if (!S.settings.place) {
+    slot.innerHTML =
+      '<div class="wx empty">' +
+        '<div><div style="font-weight:600;font-size:16px">' + esc(t('wx.off.title')) + '</div>' +
+        '<div style="font-size:13.5px;color:var(--ink-3);margin-top:4px;line-height:1.45">' + esc(t('wx.off.body')) + '</div></div>' +
+        '<div class="btn-row" style="margin-top:2px;width:100%">' +
+          '<button class="btn sm" id="wx-locate">' + svg('i-pin', 16) + '<span>' + esc(t('wx.locate')) + '</span></button>' +
+          '<button class="btn sm line" id="wx-city">' + esc(t('wx.city')) + '</button>' +
+        '</div>' +
+      '</div>';
+    $('#wx-locate').onclick = useMyLocation;
+    $('#wx-city').onclick = sheetCity;
+    return;
+  }
+
+  if (!w) {
+    slot.innerHTML = '<div class="wx"><div class="busy"><span class="spin"></span>' + esc(t('wx.loading')) + '</div></div>';
+    return;
+  }
+
+  const g = wmo(w.code);
+  slot.innerHTML =
+    '<div class="wx">' +
+      '<div class="wx-top">' +
+        svg(g.i, 46, 'wx-glyph') +
+        '<div class="wx-now">' +
+          '<div class="wx-temp">' + showTemp(w.t) + tempUnit() + '</div>' +
+          '<div class="wx-desc">' + esc(wmoText(w.code)) + '</div>' +
+          '<div class="wx-place">' + svg('i-pin', 13) + '<span>' + esc(w.place || '') + '</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<dl class="wx-meta">' +
+        '<div><dt>' + esc(t('wx.feels')) + '</dt><dd>' + showTemp(w.feels) + '</dd></div>' +
+        '<div><dt>' + esc(t('wx.range')) + '</dt><dd>' + showTemp(w.tmin) + '–' + showTemp(w.tmax) + '</dd></div>' +
+        '<div><dt>' + esc(t('wx.rain')) + '</dt><dd>' + (w.pop == null ? '–' : w.pop + '%') + '</dd></div>' +
+        '<div><dt>' + esc(t('wx.wind')) + '</dt><dd>' + (w.wind == null ? '–' : Math.round(w.wind)) + '</dd></div>' +
+      '</dl>' +
+    '</div>';
+}
+
+async function useMyLocation() {
+  try {
+    toast(t('wx.loading'));
+    const pos = await currentPosition();
+    const w = await fetchWeather(pos.lat, pos.lon);
+    S.settings.place = { name: placeFromTimezone(w.tz), country: '', lat: pos.lat, lon: pos.lon };
+    w.place = S.settings.place.name;
+    S.weather = w;
+    await saveSettings();
+    await DB.kvSet('weather', w);
+    render();
+  } catch (e) {
+    toast(e && e.code === 1 ? t('wx.denied') : t('wx.failed'));
+  }
+}
+
+/* ---------------------------------------------------------------- today */
+function renderToday() {
+  $('#greet').textContent = greeting();
+  $('#today-date').textContent = fmtLongDate(Date.now());
+  renderWeather();
+
+  const body = $('#today-body');
+  const btn = $('#btn-generate');
+  const usable = S.items.filter(i => !i.archived);
+
+  if (!S.items.length) {
+    btn.classList.add('hidden');
+    body.innerHTML = emptyHTML('i-hanger', t('today.empty.title'), t('today.empty.body'), t('today.empty.cta'), 'go-add');
+    const b = $('#go-add'); if (b) b.onclick = sheetAdd;
+    return;
+  }
+  // No key and nothing already composed: point at Settings. If outfits are
+  // already on screen, leave them there — removing a key shouldn't erase work.
+  if (!S.settings.apiKey && !S.draftOutfits.length) {
+    btn.classList.add('hidden');
+    body.innerHTML = emptyHTML('i-key', t('today.nokey.title'), t('today.nokey.body'), t('today.nokey.cta'), 'go-set');
+    const b = $('#go-set'); if (b) b.onclick = () => setTab('settings');
+    return;
+  }
+
+  btn.classList.remove('hidden');
+  $('#btn-generate span').textContent = S.draftOutfits.length ? t('today.restyle') : t('today.generate');
+
+  if (S.busy) { body.innerHTML = '<div class="busy"><span class="spin"></span>' + esc(S.busyMsg || t('ai.styling')) + '</div>'; return; }
+
+  if (!S.draftOutfits.length) {
+    body.innerHTML = '<p class="sub" style="margin-top:22px">' +
+      esc(usable.length + ' ' + (LANG === 'pl' ? 'ubrań gotowych do złożenia.' : 'garments ready to work with.')) + '</p>';
+    return;
+  }
+
+  body.innerHTML = '<h2 class="sec">' + esc(t('today.picks')) + '</h2>' +
+    S.draftOutfits.map(o => outfitCardHTML(o)).join('');
+  wireOutfitCards(body, S.draftOutfits);
+}
+
+function emptyHTML(icon, title, body, cta, ctaId) {
+  return '<div class="empty">' + svg(icon, 40) +
+    '<h3>' + esc(title) + '</h3><p>' + esc(body) + '</p>' +
+    (cta ? '<button class="btn" id="' + ctaId + '">' + esc(cta) + '</button>' : '') +
+    '</div>';
+}
+
+/* ---------------------------------------------------------------- wardrobe */
+function visibleItems() {
+  const q = S.search.trim().toLowerCase();
+  return S.items.filter(it => {
+    if (S.filter !== 'all' && it.category !== S.filter) return false;
+    if (!q) return true;
+    return [it.name, it.subtype, it.material, it.brand, it.notes, (it.colors || []).join(' ')]
+      .join(' ').toLowerCase().includes(q);
+  }).sort((a, b) => (b.favorite - a.favorite) || (b.createdAt - a.createdAt));
+}
+
+function renderWardrobe() {
+  const total = S.items.length;
+  const list = visibleItems();
+  $('#wardrobe-count').textContent = total === 0 ? t('w.count.zero')
+    : (list.length !== total ? t('w.filtered', { n: list.length, total })
+      : (total === 1 ? t('w.count.one') : t('w.count.many', { n: total })));
+
+  const counts = { all: total };
+  CATEGORIES.forEach(c => { counts[c] = S.items.filter(i => i.category === c).length; });
+  $('#filters').innerHTML = ['all'].concat(CATEGORIES)
+    .filter(c => c === 'all' || counts[c] > 0)
+    .map(c => '<button class="chip' + (S.filter === c ? ' on' : '') + '" data-cat="' + c + '">' +
+      esc(c === 'all' ? t('w.all') : t('cat.' + c)) +
+      '<span class="n">' + counts[c] + '</span></button>').join('');
+  $$('#filters .chip').forEach(b => {
+    b.onclick = () => { S.filter = b.dataset.cat; haptic(); renderWardrobe(); };
+  });
+
+  const body = $('#wardrobe-body');
+  if (!total) {
+    body.innerHTML = emptyHTML('i-hanger', t('w.empty.title'), t('w.empty.body'), t('w.add'), 'go-add-2');
+    const b = $('#go-add-2'); if (b) b.onclick = sheetAdd;
+    return;
+  }
+  if (!list.length) {
+    body.innerHTML = emptyHTML('i-search', t('w.nomatch.title'), t('w.nomatch.body'), null, null);
+    return;
+  }
+  body.innerHTML = '<div class="grid">' + list.map(itemCellHTML).join('') + '</div>';
+  $$('#wardrobe-body .cell').forEach(c => { c.onclick = () => sheetItem(c.dataset.id); });
+}
+
+function itemCellHTML(it) {
+  const u = it.thumb ? blobURL('t:' + it.id, it.thumb) : null;
+  return '<button class="cell' + (it.archived ? ' dim' : '') + '" data-id="' + it.id + '">' +
+    '<div class="ph">' +
+      (u ? '<img src="' + u + '" alt="" loading="lazy">' : svg('i-hanger', 26)) +
+      (it.favorite ? '<span class="fav">' + svg('i-star-f', 12) + '</span>' : '') +
+    '</div>' +
+    '<span class="nm">' + esc(it.name || t('cat.' + it.category + '.one')) + '</span>' +
+    '<span class="mt">' + esc([it.subtype, (it.colors || [])[0]].filter(Boolean).join(' · ')) + '</span>' +
+  '</button>';
+}
+
+/* ---------------------------------------------------------------- outfits */
+function outfitCardHTML(o) {
+  const pieces = o.itemIds.map(itemById).filter(Boolean);
+  const tags = [];
+  if (o.occasion) tags.push(t('gen.occ.' + o.occasion));
+  if (o.weather && o.weather.t != null) tags.push(showTemp(o.weather.t) + tempUnit());
+  if (o.worn) tags.push(LANG === 'pl' ? 'noszone' : 'worn');
+
+  return '<button class="fit" data-id="' + o.id + '">' +
+    '<div class="fit-h">' +
+      '<span class="fit-t">' + esc(o.title) + '</span>' +
+      (o.saved ? '<span class="fit-badge">' + esc(t('fit.saved')) + '</span>' : '') +
+    '</div>' +
+    '<div class="fit-strip">' + pieces.map(p => thumbHTML(p)).join('') + '</div>' +
+    (o.rationale ? '<p class="fit-why">' + esc(o.rationale) + '</p>' : '') +
+    (tags.length ? '<div class="fit-tags">' + tags.map(x => '<span class="tag">' + esc(x) + '</span>').join('') + '</div>' : '') +
+  '</button>';
+}
+
+function wireOutfitCards(root, source) {
+  $$('.fit', root).forEach(c => {
+    c.onclick = () => sheetOutfit(c.dataset.id, source);
+  });
+}
+
+function renderFits() {
+  const list = S.outfits.slice().sort((a, b) => b.createdAt - a.createdAt);
+  $('#fits-count').textContent = !list.length ? t('fit.count.zero')
+    : (list.length === 1 ? t('fit.count.one') : t('fit.count.many', { n: list.length }));
+
+  const body = $('#fits-body');
+  if (!list.length) {
+    body.innerHTML = emptyHTML('i-sparkle', t('fit.empty.title'), t('fit.empty.body'), t('today.generate'), 'go-gen');
+    const b = $('#go-gen'); if (b) b.onclick = sheetGenerate;
+    return;
+  }
+  body.innerHTML = list.map(o => outfitCardHTML(o)).join('');
+  wireOutfitCards(body, S.outfits);
+}
+
+/* ---------------------------------------------------------------- settings */
+function renderSettings() {
+  const st = S.settings;
+  const mi = modelInfo();
+  const photoMB = (S.items.reduce((n, i) => n + ((i.photo && i.photo.size) || 0) + ((i.thumb && i.thumb.size) || 0), 0) / 1048576).toFixed(1);
+  $('#settings-sub').textContent = t('set.storage', { n: S.items.length, mb: photoMB });
+
+  const H = [];
+
+  H.push('<h2 class="sec">' + esc(t('set.stylist')) + '</h2>');
+  H.push('<div class="field" style="margin-top:0"><label>' + esc(t('set.key')) + '</label>' +
+    '<input type="password" id="s-key" placeholder="' + esc(t('set.key.ph')) + '" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(st.apiKey) + '">' +
+    '<div class="hint">' + t('set.key.hint') + '</div></div>');
+
+  H.push('<div class="field"><label>' + esc(t('set.model')) + '</label><div class="seg" id="s-model">' +
+    Object.keys(MODELS).map(m => '<button data-m="' + m + '" class="' + (st.model === m ? 'on' : '') + '">' + esc(MODELS[m].label) + '</button>').join('') +
+    '</div><div class="hint">' + esc(t('set.model.hint')) + ' · ' + esc(mi.price) + '</div></div>');
+
+  H.push('<div class="field"><label>' + esc(t('set.profile')) + '</label>' +
+    '<textarea id="s-profile" placeholder="' + esc(t('set.profile.ph')) + '">' + esc(st.profile) + '</textarea>' +
+    '<div class="hint">' + esc(t('set.profile.hint')) + '</div></div>');
+
+  H.push('<div class="field"><label>' + esc(t('set.sizes')) + '</label>' +
+    '<input type="text" id="s-sizes" placeholder="' + esc(t('set.sizes.ph')) + '" value="' + esc(st.sizes) + '"></div>');
+
+  H.push('<h2 class="sec">' + esc(t('set.place')) + '</h2>');
+  H.push('<div class="rowline"><div class="lb"><b>' + esc(t('set.location')) + '</b>' +
+    '<span>' + esc(st.place ? [st.place.name, st.place.country].filter(Boolean).join(', ') : t('set.location.none')) + '</span></div>' +
+    '<button class="btn sm line" id="s-place">' + esc(st.place ? t('common.change') : t('wx.city')) + '</button></div>');
+  H.push('<div class="rowline"><div class="lb"><b>' + esc(t('set.units')) + '</b></div>' +
+    '<div class="seg" id="s-units" style="width:180px">' +
+      '<button data-u="c" class="' + (st.units === 'c' ? 'on' : '') + '">°C</button>' +
+      '<button data-u="f" class="' + (st.units === 'f' ? 'on' : '') + '">°F</button>' +
+    '</div></div>');
+  H.push('<div class="rowline"><div class="lb"><b>' + esc(t('gen.trends')) + '</b><span>' + esc(t('gen.trends.sub')) + '</span></div>' +
+    '<button class="sw' + (st.useTrends ? ' on' : '') + '" id="s-trends" aria-label="' + esc(t('gen.trends')) + '"></button></div>');
+
+  H.push('<h2 class="sec">' + esc(t('set.app')) + '</h2>');
+  H.push('<div class="rowline"><div class="lb"><b>' + esc(t('set.lang')) + '</b></div>' +
+    '<div class="seg" id="s-lang" style="width:180px">' +
+      '<button data-l="en" class="' + (st.lang === 'en' ? 'on' : '') + '">English</button>' +
+      '<button data-l="pl" class="' + (st.lang === 'pl' ? 'on' : '') + '">Polski</button>' +
+    '</div></div>');
+
+  H.push('<h2 class="sec">' + esc(t('set.data')) + '</h2>');
+  H.push('<div class="picklist">' +
+    '<button class="pick" id="s-export"><span class="lb"><b>' + esc(t('set.export')) + '</b><span>' + esc(t('set.export.sub')) + '</span></span>' + svg('i-down', 19) + '</button>' +
+    '<button class="pick" id="s-import"><span class="lb"><b>' + esc(t('set.import')) + '</b><span>' + esc(t('set.import.sub')) + '</span></span>' + svg('i-up', 19) + '</button>' +
+    '<button class="pick" id="s-wipe"><span class="lb"><b>' + esc(t('set.wipe')) + '</b><span>' + esc(t('set.wipe.sub')) + '</span></span>' + svg('i-trash', 19) + '</button>' +
+  '</div>');
+
+  H.push('<div class="brand" style="margin-top:34px">' + svg('s-logo', 34) + '<b>SchlauSchrank</b></div>');
+  H.push('<p class="hint" style="color:var(--ink-3);font-size:12.5px;line-height:1.55;margin-top:10px">' + esc(t('set.about')) + '</p>');
+
+  $('#settings-body').innerHTML = H.join('');
+
+  // --- wiring
+  const key = $('#s-key');
+  key.onchange = () => { S.settings.apiKey = key.value.trim(); saveSettings().then(() => { toast(S.settings.apiKey ? t('set.key.set') : t('set.key.none')); render(); }); };
+  $$('#s-model button').forEach(b => b.onclick = () => { S.settings.model = b.dataset.m; saveSettings(); renderSettings(); });
+  $('#s-profile').onchange = e => { S.settings.profile = e.target.value.trim(); saveSettings(); };
+  $('#s-sizes').onchange = e => { S.settings.sizes = e.target.value.trim(); saveSettings(); };
+  $('#s-place').onclick = sheetCity;
+  $$('#s-units button').forEach(b => b.onclick = () => { S.settings.units = b.dataset.u; saveSettings(); render(); });
+  $('#s-trends').onclick = () => { S.settings.useTrends = !S.settings.useTrends; saveSettings(); renderSettings(); };
+  $$('#s-lang button').forEach(b => b.onclick = () => {
+    S.settings.lang = LANG = b.dataset.l; saveSettings(); applyStrings(); render();
+  });
+  $('#s-export').onclick = exportBackup;
+  $('#s-import').onclick = importBackup;
+  $('#s-wipe').onclick = wipeAll;
+}
+
+/* ---------------------------------------------------------------- router */
+function setTab(tab) {
+  S.tab = tab;
+  $$('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + tab));
+  $$('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  render();
+}
+
+function render() {
+  if (S.tab === 'today') renderToday();
+  else if (S.tab === 'wardrobe') renderWardrobe();
+  else if (S.tab === 'fits') renderFits();
+  else if (S.tab === 'settings') renderSettings();
+}
+
+/* ==========================================================================
+   Sheets
+   ========================================================================== */
+let _sheetClose = null;
+
+function openSheet(title, html, onMount) {
+  _sheetClose = null;   // a previous sheet's teardown must not outlive it
+  $('#sheet-title').textContent = title;
+  $('#sheet-body').innerHTML = html;
+  $('#scrim').classList.add('on');
+  $('#sheet').classList.add('on');
+  document.body.style.overflow = 'hidden';
+  if (onMount) onMount();
+  return () => closeSheet();
+}
+
+function closeSheet() {
+  $('#sheet').classList.remove('on');
+  $('#scrim').classList.remove('on');
+  if (_sheetClose) { const f = _sheetClose; _sheetClose = null; f(); }
+  setTimeout(() => { if (!$('#sheet').classList.contains('on')) $('#sheet-body').innerHTML = ''; }, 380);
+}
+
+$('#scrim').onclick = closeSheet;
+$('#sheet-x').onclick = closeSheet;
+
+// Drag the grabber down to dismiss — the iOS gesture people expect.
+(function dragSheet() {
+  const sheet = $('#sheet'), grab = $('#grab');
+  let y0 = null, dy = 0;
+  const start = e => { y0 = (e.touches ? e.touches[0] : e).clientY; dy = 0; sheet.style.transition = 'none'; };
+  const move = e => {
+    if (y0 == null) return;
+    dy = Math.max(0, (e.touches ? e.touches[0] : e).clientY - y0);
+    sheet.style.transform = 'translate3d(0,' + dy + 'px,0)';
+  };
+  const end = () => {
+    if (y0 == null) return;
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    if (dy > 90) closeSheet();
+    y0 = null;
+  };
+  grab.addEventListener('touchstart', start, { passive: true });
+  grab.addEventListener('touchmove', move, { passive: true });
+  grab.addEventListener('touchend', end);
+  grab.addEventListener('mousedown', start);
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', end);
+})();
+
+/* ---- file picking -------------------------------------------------------- */
+let _onFiles = null;
+$('#file-input').onchange = e => {
+  const files = Array.prototype.slice.call(e.target.files || []);
+  e.target.value = '';
+  if (_onFiles && files.length) { const f = _onFiles; _onFiles = null; f(files); }
+};
+function pickFiles(multiple, cb) {
+  _onFiles = cb;
+  const inp = $('#file-input');
+  inp.multiple = !!multiple;
+  inp.click();
+}
+
+/* ---- add ----------------------------------------------------------------- */
+function sheetAdd() {
+  const method = (id, icon, title, sub) =>
+    '<button class="method" id="' + id + '"><span class="ic">' + svg(icon, 21) + '</span>' +
+    '<span><h3>' + esc(title) + '</h3><p>' + esc(sub) + '</p></span></button>';
+
+  openSheet(t('add.title'),
+    '<div class="methods">' +
+      method('m-photo', 'i-camera', t('add.photo'), t('add.photo.sub')) +
+      method('m-voice', 'i-mic', t('add.voice'), t('add.voice.sub')) +
+      method('m-text', 'i-text', t('add.text'), t('add.text.sub')) +
+      method('m-manual', 'i-edit', t('add.manual'), t('add.manual.sub')) +
+    '</div>' +
+    (S.settings.apiKey ? '' : '<div class="note">' + esc(t('ai.nokey')) + '</div>'),
+    () => {
+      $('#m-photo').onclick = () => { closeSheet(); pickFiles(true, ingestPhotos); };
+      $('#m-voice').onclick = () => { closeSheet(); setTimeout(sheetVoice, 340); };
+      $('#m-text').onclick = () => { closeSheet(); setTimeout(sheetText, 340); };
+      $('#m-manual').onclick = () => { closeSheet(); setTimeout(() => sheetItem(null), 340); };
+    });
+}
+
+/* ---- voice --------------------------------------------------------------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function sheetVoice() {
+  if (!SR) {
+    toast(t('voice.unsupported'));
+    return sheetText();
+  }
+  openSheet(t('voice.title'),
+    '<button class="mic" id="v-mic" aria-label="' + esc(t('voice.start')) + '">' + svg('i-mic', 34) + '</button>' +
+    '<p style="text-align:center;font-size:13.5px;color:var(--ink-3);margin:12px 0 0" id="v-hint">' + esc(t('voice.start')) + '</p>' +
+    '<div class="transcript" id="v-text" data-ph="' + esc(t('voice.ph')) + '"></div>' +
+    '<button class="btn wide" id="v-use" style="margin-top:16px" disabled>' + esc(t('voice.use')) + '</button>',
+    () => {
+      const mic = $('#v-mic'), out = $('#v-text'), use = $('#v-use'), hint = $('#v-hint');
+      let rec = null, running = false, finalText = '';
+
+      const paint = (interim) => {
+        out.innerHTML = esc(finalText) + (interim ? '<span class="interim">' + esc(interim) + '</span>' : '');
+        use.disabled = !finalText.trim();
+      };
+
+      const stop = () => {
+        running = false;
+        mic.classList.remove('rec');
+        hint.textContent = t('voice.start');
+        if (rec) { try { rec.stop(); } catch (e) {} }
+      };
+
+      mic.onclick = () => {
+        if (running) return stop();
+        rec = new SR();
+        rec.lang = LANG === 'pl' ? 'pl-PL' : 'en-GB';
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.onresult = e => {
+          let interim = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const r = e.results[i];
+            if (r.isFinal) finalText += (finalText ? ' ' : '') + r[0].transcript.trim();
+            else interim += r[0].transcript;
+          }
+          paint(interim);
+        };
+        rec.onerror = () => { stop(); toast(t('voice.unsupported')); };
+        rec.onend = () => { if (running) { try { rec.start(); } catch (e) { stop(); } } };
+        try { rec.start(); } catch (e) { return toast(t('voice.unsupported')); }
+        running = true;
+        mic.classList.add('rec');
+        hint.textContent = t('voice.stop');
+        haptic(12);
+      };
+
+      use.onclick = () => { stop(); const txt = finalText.trim(); closeSheet(); ingestText(txt); };
+      _sheetClose = stop;
+    });
+}
+
+/* ---- typed description --------------------------------------------------- */
+function sheetText() {
+  openSheet(t('text.title'),
+    '<div class="field" style="margin-top:2px"><textarea id="tx" style="min-height:170px" placeholder="' + esc(t('text.ph')) + '"></textarea>' +
+    '<div class="hint">' + esc(t('text.hint')) + '</div></div>' +
+    '<button class="btn wide" id="tx-go" style="margin-top:16px" disabled>' + esc(t('text.read')) + '</button>',
+    () => {
+      const ta = $('#tx'), go = $('#tx-go');
+      ta.oninput = () => { go.disabled = !ta.value.trim(); };
+      go.onclick = () => { const v = ta.value.trim(); closeSheet(); ingestText(v); };
+      setTimeout(() => ta.focus(), 380);
+    });
+}
+
+/* ---- ingest -------------------------------------------------------------- */
+function setBusy(on, msg) {
+  S.busy = on; S.busyMsg = msg || '';
+  if (S.tab !== 'today') setTab('today'); else render();
+}
+
+async function ingestPhotos(files) {
+  if (!S.settings.apiKey) return toast(t('ai.nokey'));
+  const imgs = files.filter(f => /^image\//.test(f.type));
+  if (!imgs.length) return;
+
+  setBusy(true, imgs.length > 1 ? t('ai.reading.n', { i: 1, n: imgs.length }) : t('ai.reading'));
+  let added = 0;
+  try {
+    for (let i = 0; i < imgs.length; i++) {
+      setBusy(true, imgs.length > 1 ? t('ai.reading.n', { i: i + 1, n: imgs.length }) : t('ai.reading'));
+      const photo = await shrink(imgs[i], 1280, 0.82);
+      const thumb = await shrink(imgs[i], 340, 0.8);
+      const garments = await aiFromPhoto(photo);
+      // One garment gets the photo; several in one shot share it, which is
+      // honest — the picture really does show all of them.
+      for (const g of garments) { await addGarment(g, photo, thumb); added++; }
+    }
+  } catch (e) {
+    setBusy(false);
+    return toast(e instanceof ClaudeError ? t('ai.failed', { msg: e.message }) : String(e.message || e));
+  }
+  setBusy(false);
+  if (!added) return toast(t('ai.nothing'));
+  toast(added === 1 ? t('ai.added.one') : t('ai.added.many', { n: added }));
+  setTab('wardrobe');
+}
+
+async function ingestText(text) {
+  if (!text) return;
+  if (!S.settings.apiKey) return toast(t('ai.nokey'));
+  setBusy(true, t('ai.parsing'));
+  let garments = [];
+  try {
+    garments = await aiFromText(text);
+  } catch (e) {
+    setBusy(false);
+    return toast(e instanceof ClaudeError ? t('ai.failed', { msg: e.message }) : String(e.message || e));
+  }
+  for (const g of garments) await addGarment(g, null, null);
+  setBusy(false);
+  if (!garments.length) return toast(t('ai.nothing'));
+  toast(garments.length === 1 ? t('ai.added.one') : t('ai.added.many', { n: garments.length }));
+  setTab('wardrobe');
+}
+
+async function addGarment(g, photo, thumb) {
+  const item = {
+    id: uid(),
+    name: (g.name || '').trim(),
+    category: CATEGORIES.includes(g.category) ? g.category : 'top',
+    subtype: (g.subtype || '').trim(),
+    colors: Array.isArray(g.colors) ? g.colors.filter(Boolean) : [],
+    pattern: (g.pattern || '').trim(),
+    material: (g.material || '').trim(),
+    warmth: clamp(parseInt(g.warmth, 10) || 3, 1, 5),
+    formality: clamp(parseInt(g.formality, 10) || 3, 1, 5),
+    seasons: Array.isArray(g.seasons) ? g.seasons.filter(s => SEASONS.includes(s)) : [],
+    fitCut: FIT_CUTS.includes(g.fitCut) ? g.fitCut : 'regular',
+    brand: (g.brand || '').trim(),
+    notes: (g.notes || '').trim(),
+    photo: photo || null,
+    thumb: thumb || null,
+    createdAt: Date.now(),
+    wearCount: 0,
+    lastWorn: null,
+    favorite: false,
+    archived: false,
+  };
+  if (!item.name) item.name = item.subtype || t('cat.' + item.category + '.one');
+  await DB.put('items', item);
+  S.items.push(item);
+  return item;
+}
+
+/* ---- garment detail ------------------------------------------------------ */
+function sheetItem(id) {
+  const existing = id ? itemById(id) : null;
+  const it = existing || {
+    id: uid(), name: '', category: 'top', subtype: '', colors: [], pattern: '', material: '',
+    warmth: 3, formality: 3, seasons: [], fitCut: 'regular', brand: '', notes: '',
+    photo: null, thumb: null, createdAt: Date.now(), wearCount: 0, lastWorn: null,
+    favorite: false, archived: false,
+  };
+  const draft = Object.assign({}, it, { colors: it.colors.slice(), seasons: it.seasons.slice() });
+
+  const photoURL = draft.photo ? blobURL('p:' + draft.id, draft.photo) : null;
+  const H = [];
+
+  H.push('<div class="hero" id="i-hero">' +
+    (photoURL ? '<img src="' + photoURL + '" alt="">' : svg('i-camera', 34)) + '</div>');
+  H.push('<button class="btn line sm wide" id="i-photo" style="margin-top:10px">' +
+    esc(draft.photo ? t('item.photo.replace') : t('item.photo.add')) + '</button>');
+
+  H.push('<div class="field"><label>' + esc(t('item.name')) + '</label>' +
+    '<input type="text" id="i-name" value="' + esc(draft.name) + '"></div>');
+
+  H.push('<div class="field"><label>' + esc(t('item.category')) + '</label><div class="seg" id="i-cat" style="flex-wrap:wrap">' +
+    CATEGORIES.map(c => '<button data-c="' + c + '" class="' + (draft.category === c ? 'on' : '') + '" style="flex:1 1 30%">' +
+      esc(t('cat.' + c + '.one')) + '</button>').join('') + '</div></div>');
+
+  H.push('<div class="field"><label>' + esc(t('item.subtype')) + '</label>' +
+    '<input type="text" id="i-sub" value="' + esc(draft.subtype) + '"></div>');
+  H.push('<div class="field"><label>' + esc(t('item.colors')) + '</label>' +
+    '<input type="text" id="i-col" value="' + esc(draft.colors.join(', ')) + '"></div>');
+  H.push('<div class="field"><label>' + esc(t('item.material')) + '</label>' +
+    '<input type="text" id="i-mat" value="' + esc(draft.material) + '"></div>');
+  H.push('<div class="field"><label>' + esc(t('item.pattern')) + '</label>' +
+    '<input type="text" id="i-pat" value="' + esc(draft.pattern) + '"></div>');
+  H.push('<div class="field"><label>' + esc(t('item.brand')) + '</label>' +
+    '<input type="text" id="i-brand" value="' + esc(draft.brand) + '"></div>');
+
+  H.push('<div class="field"><label>' + esc(t('item.warmth')) + '</label><div class="seg" id="i-warm">' +
+    [1, 2, 3, 4, 5].map(n => '<button data-v="' + n + '" class="' + (draft.warmth === n ? 'on' : '') + '">' + n + '</button>').join('') + '</div></div>');
+  H.push('<div class="field"><label>' + esc(t('item.formality')) + '</label><div class="seg" id="i-form">' +
+    [1, 2, 3, 4, 5].map(n => '<button data-v="' + n + '" class="' + (draft.formality === n ? 'on' : '') + '">' + n + '</button>').join('') + '</div></div>');
+  H.push('<div class="field"><label>' + esc(t('item.fit')) + '</label><div class="seg" id="i-cut">' +
+    FIT_CUTS.map(c => '<button data-c="' + c + '" class="' + (draft.fitCut === c ? 'on' : '') + '">' + esc(t('fitcut.' + c)) + '</button>').join('') + '</div></div>');
+  H.push('<div class="field"><label>' + esc(t('item.seasons')) + '</label><div class="filters" style="margin:0" id="i-seas">' +
+    SEASONS.map(s => '<button class="chip' + (draft.seasons.includes(s) ? ' on' : '') + '" data-s="' + s + '">' + esc(t('season.' + s)) + '</button>').join('') + '</div></div>');
+  H.push('<div class="field"><label>' + esc(t('item.notes')) + '</label>' +
+    '<textarea id="i-notes" style="min-height:72px">' + esc(draft.notes) + '</textarea></div>');
+
+  if (existing) {
+    H.push('<div class="rowline" style="margin-top:12px"><div class="lb"><b>' + esc(t('item.favorite')) + '</b></div>' +
+      '<button class="sw' + (draft.favorite ? ' on' : '') + '" id="i-fav"></button></div>');
+    H.push('<div class="rowline"><div class="lb"><b>' + esc(t('item.archive')) + '</b><span>' + esc(t('item.archived')) + '</span></div>' +
+      '<button class="sw' + (draft.archived ? ' on' : '') + '" id="i-arch"></button></div>');
+    H.push('<div class="rowline"><div class="lb"><b>' +
+      esc(draft.wearCount ? t('item.worn', { n: draft.wearCount }) : t('item.worn.never')) + '</b>' +
+      '<span>' + esc(t('item.lastworn', { d: fmtDate(draft.lastWorn) })) + '</span></div>' +
+      '<button class="btn sm line" id="i-worn">' + esc(t('item.markworn')) + '</button></div>');
+  }
+
+  H.push('<button class="btn wide" id="i-save" style="margin-top:20px">' + esc(t('common.save')) + '</button>');
+  if (existing) H.push('<button class="btn wide danger" id="i-del" style="margin-top:10px">' +
+    svg('i-trash', 17) + '<span>' + esc(t('item.delete')) + '</span></button>');
+
+  openSheet(existing ? (draft.name || t('item.title')) : t('add.manual'), H.join(''), () => {
+    $('#i-photo').onclick = () => pickFiles(false, async files => {
+      try {
+        draft.photo = await shrink(files[0], 1280, 0.82);
+        draft.thumb = await shrink(files[0], 340, 0.8);
+        revokeURL('p:' + draft.id); revokeURL('t:' + draft.id);
+        $('#i-hero').innerHTML = '<img src="' + blobURL('p:' + draft.id, draft.photo) + '" alt="">';
+        $('#i-photo').textContent = t('item.photo.replace');
+      } catch (e) { toast(String(e.message || e)); }
+    });
+
+    const segPick = (sel, key, cast) => $$(sel + ' button').forEach(b => b.onclick = () => {
+      draft[key] = cast(b.dataset.c || b.dataset.v);
+      $$(sel + ' button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      haptic();
+    });
+    segPick('#i-cat', 'category', String);
+    segPick('#i-warm', 'warmth', v => parseInt(v, 10));
+    segPick('#i-form', 'formality', v => parseInt(v, 10));
+    segPick('#i-cut', 'fitCut', String);
+
+    $$('#i-seas .chip').forEach(b => b.onclick = () => {
+      const s = b.dataset.s;
+      const i = draft.seasons.indexOf(s);
+      if (i >= 0) draft.seasons.splice(i, 1); else draft.seasons.push(s);
+      b.classList.toggle('on');
+      haptic();
+    });
+
+    if (existing) {
+      $('#i-fav').onclick = e => { draft.favorite = !draft.favorite; e.currentTarget.classList.toggle('on'); haptic(); };
+      $('#i-arch').onclick = e => { draft.archived = !draft.archived; e.currentTarget.classList.toggle('on'); haptic(); };
+      $('#i-worn').onclick = async () => {
+        draft.wearCount = (draft.wearCount || 0) + 1;
+        draft.lastWorn = Date.now();
+        await commitItem(draft, existing);
+        closeSheet(); toast(t('item.saved'));
+      };
+      $('#i-del').onclick = async () => {
+        if (!confirm(t('item.delete.confirm'))) return;
+        await deleteItem(draft.id);
+        closeSheet(); toast(t('item.deleted'));
+      };
+    }
+
+    $('#i-save').onclick = async () => {
+      draft.name = $('#i-name').value.trim();
+      draft.subtype = $('#i-sub').value.trim();
+      draft.colors = $('#i-col').value.split(',').map(s => s.trim()).filter(Boolean);
+      draft.material = $('#i-mat').value.trim();
+      draft.pattern = $('#i-pat').value.trim();
+      draft.brand = $('#i-brand').value.trim();
+      draft.notes = $('#i-notes').value.trim();
+      if (!draft.name) draft.name = draft.subtype || t('cat.' + draft.category + '.one');
+      await commitItem(draft, existing);
+      closeSheet(); toast(t('item.saved'));
+    };
+  });
+}
+
+async function commitItem(draft, existing) {
+  await DB.put('items', draft);
+  revokeURL('t:' + draft.id); revokeURL('p:' + draft.id);
+  if (existing) {
+    const i = S.items.findIndex(x => x.id === draft.id);
+    if (i >= 0) S.items[i] = draft;
+  } else {
+    S.items.push(draft);
+  }
+  render();
+}
+
+async function deleteItem(id) {
+  await DB.del('items', id);
+  revokeURL('t:' + id); revokeURL('p:' + id);
+  S.items = S.items.filter(i => i.id !== id);
+  render();
+}
+
+/* ---- outfit detail ------------------------------------------------------- */
+function sheetOutfit(id, source) {
+  const list = source || S.outfits;
+  const o = list.find(x => x.id === id);
+  if (!o) return;
+  const pieces = o.itemIds.map(itemById).filter(Boolean);
+
+  const H = [];
+  H.push('<div class="fit-strip" style="gap:10px">' +
+    pieces.map(p => '<button class="t" data-id="' + p.id + '" style="width:88px">' +
+      (p.thumb ? '<img src="' + blobURL('t:' + p.id, p.thumb) + '" alt="">' : svg('i-hanger', 22)) +
+      '</button>').join('') + '</div>');
+
+  H.push('<h2 class="sec">' + esc(t('fit.pieces')) + '</h2>');
+  H.push('<div class="picklist">' + pieces.map(p =>
+    '<button class="pick" data-id="' + p.id + '"><span class="lb"><b>' + esc(p.name) + '</b>' +
+    '<span>' + esc([t('cat.' + p.category + '.one'), p.material, (p.colors || [])[0]].filter(Boolean).join(' · ')) + '</span></span>' +
+    svg('i-chev', 17) + '</button>').join('') + '</div>');
+
+  if (o.rationale) H.push('<h2 class="sec">' + esc(t('fit.why')) + '</h2><p style="font-size:15px;line-height:1.55;color:var(--ink-2);margin:0">' + esc(o.rationale) + '</p>');
+  if (o.trendNote) H.push('<h2 class="sec">' + esc(t('fit.trend')) + '</h2><p style="font-size:15px;line-height:1.55;color:var(--ink-2);margin:0">' + esc(o.trendNote) + '</p>');
+  if (o.gap) H.push('<h2 class="sec">' + esc(t('fit.missing')) + '</h2><p style="font-size:15px;line-height:1.55;color:var(--ink-2);margin:0">' + esc(o.gap) + '</p>');
+
+  const meta = [];
+  if (o.occasion) meta.push(t('fit.for', { occasion: t('gen.occ.' + o.occasion) }));
+  if (o.weather && o.weather.t != null) meta.push(showTemp(o.weather.t) + tempUnit() + ' · ' + wmoText(o.weather.code));
+  if (o.weather && o.weather.place) meta.push(o.weather.place);
+  meta.push(fmtDate(o.createdAt));
+  H.push('<div class="fit-tags" style="margin-top:20px">' + meta.map(m => '<span class="tag">' + esc(m) + '</span>').join('') + '</div>');
+
+  H.push('<button class="btn wide" id="o-wear" style="margin-top:20px"' + (o.worn ? ' disabled' : '') + '>' +
+    svg('i-worn', 17) + '<span>' + esc(o.worn ? t('fit.worn') : t('fit.wear')) + '</span></button>');
+  H.push('<button class="btn wide ' + (o.saved ? 'line' : 'ghost') + '" id="o-save" style="margin-top:10px">' +
+    svg(o.saved ? 'i-star-f' : 'i-star', 17) + '<span>' + esc(o.saved ? t('fit.unsave') : t('fit.save')) + '</span></button>');
+  if (o.saved) H.push('<button class="btn wide danger" id="o-del" style="margin-top:10px">' +
+    svg('i-trash', 17) + '<span>' + esc(t('fit.delete')) + '</span></button>');
+
+  openSheet(o.title || t('fit.title'), H.join(''), () => {
+    $$('#sheet-body [data-id]').forEach(b => b.onclick = () => {
+      const pid = b.dataset.id;
+      closeSheet();
+      setTimeout(() => sheetItem(pid), 340);
+    });
+
+    $('#o-wear').onclick = async () => {
+      o.worn = true;
+      for (const p of pieces) {
+        p.wearCount = (p.wearCount || 0) + 1;
+        p.lastWorn = Date.now();
+        await DB.put('items', p);
+      }
+      if (!o.saved) { o.saved = true; S.outfits.push(o); }
+      await DB.put('outfits', o);
+      await saveDrafts();
+      closeSheet(); toast(t('fit.worn')); render();
+    };
+
+    $('#o-save').onclick = async () => {
+      if (o.saved) {
+        o.saved = false;
+        await DB.del('outfits', o.id);
+        S.outfits = S.outfits.filter(x => x.id !== o.id);
+      } else {
+        o.saved = true;
+        await DB.put('outfits', o);
+        if (!S.outfits.some(x => x.id === o.id)) S.outfits.push(o);
+      }
+      await saveDrafts();
+      closeSheet(); toast(o.saved ? t('fit.saved') : t('common.done')); render();
+    };
+
+    const del = $('#o-del');
+    if (del) del.onclick = async () => {
+      await DB.del('outfits', o.id);
+      S.outfits = S.outfits.filter(x => x.id !== o.id);
+      S.draftOutfits = S.draftOutfits.filter(x => x.id !== o.id);
+      await saveDrafts();
+      closeSheet(); toast(t('item.deleted')); render();
+    };
+  });
+}
+
+/* ---- generate ------------------------------------------------------------ */
+function sheetGenerate() {
+  if (!S.settings.apiKey) return toast(t('ai.nokey'));
+
+  const usable = S.items.filter(i => !i.archived);
+  const hasTop = usable.some(i => i.category === 'top');
+  const hasBottom = usable.some(i => i.category === 'bottom');
+  const hasDress = usable.some(i => i.category === 'dress');
+  if (!((hasTop && hasBottom) || hasDress)) return toast(t('gen.need'));
+
+  let occasion = 'everyday', count = 3, trends = S.settings.useTrends;
+
+  openSheet(t('gen.title'),
+    '<p class="sub" style="margin:0 0 4px">' + esc(t('gen.sub')) + '</p>' +
+    '<div class="field"><label>' + esc(t('gen.occasion')) + '</label><div class="filters" style="margin:0" id="g-occ">' +
+      OCCASIONS.map(o => '<button class="chip' + (o === occasion ? ' on' : '') + '" data-o="' + o + '">' + esc(t('gen.occ.' + o)) + '</button>').join('') +
+    '</div></div>' +
+    '<div class="field"><label>' + esc(t('gen.notes')) + '</label>' +
+      '<textarea id="g-notes" style="min-height:80px" placeholder="' + esc(t('gen.notes.ph')) + '"></textarea></div>' +
+    '<div class="field"><label>' + esc(t('gen.count')) + '</label><div class="seg" id="g-count">' +
+      [1, 2, 3, 4].map(n => '<button data-n="' + n + '" class="' + (n === count ? 'on' : '') + '">' + n + '</button>').join('') +
+    '</div></div>' +
+    '<div class="rowline" style="margin-top:14px"><div class="lb"><b>' + esc(t('gen.trends')) + '</b>' +
+      '<span>' + esc(t('gen.trends.sub')) + '</span></div>' +
+      '<button class="sw' + (trends ? ' on' : '') + '" id="g-trends"></button></div>' +
+    '<button class="btn wide" id="g-go" style="margin-top:18px">' + svg('i-sparkle', 18) +
+      '<span>' + esc(t('gen.go')) + '</span></button>',
+    () => {
+      $$('#g-occ .chip').forEach(b => b.onclick = () => {
+        occasion = b.dataset.o;
+        $$('#g-occ .chip').forEach(x => x.classList.remove('on'));
+        b.classList.add('on'); haptic();
+      });
+      $$('#g-count button').forEach(b => b.onclick = () => {
+        count = parseInt(b.dataset.n, 10);
+        $$('#g-count button').forEach(x => x.classList.remove('on'));
+        b.classList.add('on'); haptic();
+      });
+      $('#g-trends').onclick = e => { trends = !trends; e.currentTarget.classList.toggle('on'); haptic(); };
+      $('#g-go').onclick = () => {
+        const notes = $('#g-notes').value.trim();
+        closeSheet();
+        runStyling({ occasion, notes, count, trends });
+      };
+    });
+}
+
+async function runStyling({ occasion, notes, count, trends }) {
+  setTab('today');
+  try {
+    await refreshWeather(false);
+    renderWeather();
+
+    let brief = '';
+    if (trends) {
+      setBusy(true, t('ai.trending'));
+      try { brief = await aiTrendBrief(); }
+      catch (e) { /* trends are a nicety — never block the outfit on them */ }
+    }
+    setBusy(true, t('ai.styling'));
+    const outfits = await aiOutfits({ occasion, notes, count, trendBrief: brief });
+    S.draftOutfits = outfits;
+    await saveDrafts();
+    setBusy(false);
+    if (!outfits.length) toast(t('gen.need'));
+  } catch (e) {
+    setBusy(false);
+    toast(e instanceof ClaudeError ? t('ai.failed', { msg: e.message }) : String(e.message || e));
+  }
+}
+
+/* ---- city picker --------------------------------------------------------- */
+function sheetCity() {
+  openSheet(t('wx.city'),
+    '<div class="field" style="margin-top:2px"><input type="text" id="c-q" placeholder="' + esc(t('wx.search')) + '" autocomplete="off" autocorrect="off" spellcheck="false"></div>' +
+    '<div id="c-out" style="margin-top:14px"></div>',
+    () => {
+      const q = $('#c-q'), out = $('#c-out');
+      let timer = null;
+
+      const search = async () => {
+        const v = q.value.trim();
+        if (v.length < 2) { out.innerHTML = ''; return; }
+        out.innerHTML = '<div class="busy"><span class="spin"></span>' + esc(t('wx.searching')) + '</div>';
+        try {
+          const res = await geocode(v);
+          if (!res.length) { out.innerHTML = '<p class="sub" style="margin:8px 0 0">' + esc(t('wx.noplace')) + '</p>'; return; }
+          out.innerHTML = '<div class="picklist">' + res.map((r, i) =>
+            '<button class="pick" data-i="' + i + '"><span class="lb"><b>' + esc(r.name) + '</b>' +
+            '<span>' + esc([r.admin, r.country].filter(Boolean).join(', ')) + '</span></span>' + svg('i-chev', 17) + '</button>'
+          ).join('') + '</div>';
+          $$('#c-out .pick').forEach(b => b.onclick = async () => {
+            const r = res[parseInt(b.dataset.i, 10)];
+            S.settings.place = { name: r.name, country: r.country, lat: r.lat, lon: r.lon };
+            await saveSettings();
+            closeSheet();
+            S.weather = null;
+            render();
+            await refreshWeather(true);
+            render();
+          });
+        } catch (e) {
+          out.innerHTML = '<p class="sub" style="margin:8px 0 0">' + esc(t('wx.failed')) + '</p>';
+        }
+      };
+
+      q.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 350); };
+      setTimeout(() => q.focus(), 380);
+    });
+}
+
+/* ==========================================================================
+   Settings persistence, backup, restore
+   ========================================================================== */
+async function saveSettings() {
+  LANG = S.settings.lang;
+  await DB.kvSet('settings', S.settings);
+}
+
+async function exportBackup() {
+  toast(LANG === 'pl' ? 'Pakuję kopię…' : 'Packing the backup…');
+  const items = [];
+  for (const it of S.items) {
+    const copy = Object.assign({}, it);
+    copy.photo = it.photo ? await blobToDataURL(it.photo) : null;
+    copy.thumb = it.thumb ? await blobToDataURL(it.thumb) : null;
+    items.push(copy);
+  }
+  const settings = Object.assign({}, S.settings);
+  delete settings.apiKey; // a key does not belong in a file you might email yourself
+  const blob = new Blob([JSON.stringify({
+    app: 'schlauschrank', version: 1, exportedAt: new Date().toISOString(),
+    settings, items, outfits: S.outfits,
+  }, null, 2)], { type: 'application/json' });
+
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'schlauschrank-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function importBackup() {
+  _onFiles = async files => {
+    try {
+      const text = await files[0].text();
+      const data = JSON.parse(text);
+      if (!data || data.app !== 'schlauschrank') throw new Error('bad');
+      let n = 0, m = 0;
+      for (const raw of (data.items || [])) {
+        const it = Object.assign({}, raw, { id: uid() });
+        it.photo = raw.photo ? dataURLToBlob(raw.photo) : null;
+        it.thumb = raw.thumb ? dataURLToBlob(raw.thumb) : null;
+        await DB.put('items', it); S.items.push(it); n++;
+      }
+      for (const raw of (data.outfits || [])) {
+        const o = Object.assign({}, raw, { id: uid() });
+        await DB.put('outfits', o); S.outfits.push(o); m++;
+      }
+      if (data.settings) {
+        S.settings = Object.assign({}, S.settings, data.settings, { apiKey: S.settings.apiKey });
+        await saveSettings();
+        applyStrings();
+      }
+      render();
+      toast(t('set.import.done', { n, m }));
+    } catch (e) {
+      toast(t('set.import.bad'));
+    }
+  };
+  const inp = $('#file-input');
+  inp.multiple = false;
+  inp.accept = 'application/json,.json';
+  inp.click();
+  setTimeout(() => { inp.accept = 'image/*'; }, 1500);
+}
+
+async function wipeAll() {
+  if (!confirm(t('set.wipe.confirm'))) return;
+  await DB.clear('items'); await DB.clear('outfits'); await DB.clear('kv');
+  _urls.forEach(u => URL.revokeObjectURL(u)); _urls.clear();
+  S.items = []; S.outfits = []; S.draftOutfits = []; S.weather = null;
+  S.settings = { lang: LANG, apiKey: '', model: DEFAULT_MODEL, units: 'c', profile: '', sizes: '', place: null, useTrends: true };
+  await saveSettings();
+  toast(t('set.wiped'));
+  setTab('today');
+}
+
+/* ==========================================================================
+   Wiring and boot
+   ========================================================================== */
+$$('.tab').forEach(b => b.onclick = () => { haptic(); setTab(b.dataset.tab); });
+$('#btn-add').onclick = sheetAdd;
+$('#btn-generate').onclick = sheetGenerate;
+$('#btn-generate-2').onclick = sheetGenerate;
+$('#btn-wx-refresh').onclick = async () => {
+  if (!S.settings.place) return useMyLocation();
+  toast(t('wx.loading'));
+  await refreshWeather(true);
+  render();
+};
+$('#btn-search').onclick = () => {
+  const f = $('#search-field');
+  f.classList.toggle('hidden');
+  if (!f.classList.contains('hidden')) $('#search-input').focus();
+  else { S.search = ''; $('#search-input').value = ''; renderWardrobe(); }
+};
+$('#search-input').oninput = e => { S.search = e.target.value; renderWardrobe(); };
+
+// Hairline under the bar once the page has moved — the iOS large-title cue.
+$$('.scroll').forEach(sc => {
+  sc.addEventListener('scroll', () => {
+    const bar = $('.bar[data-scroll="' + sc.dataset.scrollFor + '"]');
+    if (bar) bar.classList.toggle('scrolled', sc.scrollTop > 12);
+  }, { passive: true });
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#sheet').classList.contains('on')) closeSheet();
+});
+
+async function boot() {
+  const saved = await DB.kvGet('settings', null);
+  if (saved) S.settings = Object.assign(S.settings, saved);
+  else {
+    // First run: follow the phone's language if it is one we speak.
+    S.settings.lang = /^pl\b/i.test(navigator.language || '') ? 'pl' : 'en';
+  }
+  LANG = S.settings.lang;
+  applyStrings();
+
+  S.items = await DB.all('items');
+  S.outfits = await DB.all('outfits');
+  S.weather = await DB.kvGet('weather', null);
+
+  // Only carry today's picks over; yesterday's were dressed for yesterday.
+  const drafts = await DB.kvGet('drafts', []);
+  const dayAgo = Date.now() - 20 * 60 * 60 * 1000;
+  S.draftOutfits = (drafts || []).filter(o => o.createdAt > dayAgo);
+
+  setTab('today');
+  render();
+
+  if (S.settings.place) { await refreshWeather(false); render(); }
+
+  if ('serviceWorker' in navigator) {
+    try { await navigator.serviceWorker.register('./sw.js'); } catch (e) {}
+  }
+}
+
+boot();
+
+</script>
+</body>
+</html>
