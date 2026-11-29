@@ -1,4 +1,4 @@
-# SchlauSchrank
+# SzafaAI XD
 
 Your wardrobe, read by an AI stylist. Photograph what you own — or say it out
 loud, or just type it — and get outfits built from your actual clothes, judged
